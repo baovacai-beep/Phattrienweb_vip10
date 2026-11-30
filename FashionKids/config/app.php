@@ -24,4 +24,4 @@ if (!defined('OTP_VERIFIED_TTL'))   define('OTP_VERIFIED_TTL', 1800);// Email đ
 
 // Chống dò mật khẩu: khóa tạm form đăng nhập sau N lần sai liên tiếp
 if (!defined('LOGIN_MAX_FAILS'))    define('LOGIN_MAX_FAILS', 5);
-if (!defined('LOGIN_LOCK_SECONDS')) define('LOGIN_LOCK_SECONDS', 60);
+if (!defined('LOGIN_LOCK_SECONDS')) define('LOGIN_LOCK_SECONDS', 900);

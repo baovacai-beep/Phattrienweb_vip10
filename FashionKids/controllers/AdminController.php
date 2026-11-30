@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../core/Controller.php';
+require_once __DIR__ . '/../core/Csrf.php';
 
 class AdminController extends Controller {
     private object $productModel;
@@ -52,6 +53,15 @@ class AdminController extends Controller {
      * AJAX Cập nhật tồn kho (triệu gọi lbn_update_stock)
      */
     public function ajaxUpdateStock(): void {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ.'], 405);
+            return;
+        }
+
+        if (!Csrf::validate()) {
+            $this->json(['status' => 'error', 'message' => 'CSRF token không hợp lệ hoặc đã hết hạn.'], 403);
+            return;
+        }
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
         $qtyChange = filter_input(INPUT_POST, 'qty_change', FILTER_VALIDATE_INT);
 

@@ -265,7 +265,7 @@ class AuthController extends Controller {
 
         try {
             // Mã hóa mật khẩu chuẩn MD5 (32 ký tự hex) đồng bộ với CSDL hgb_nguoi_dung
-            $hashedPassword = md5($password);
+            $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
             $newUserId = $this->userModel->dangKyNguoiDung($username, $hashedPassword, $fullname, $email, $phone, $address);
 
             unset(
@@ -406,6 +406,12 @@ class AuthController extends Controller {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ.'], 405);
         }
 
+        if (!Csrf::validate()) {
+            $this->jsonResponse([
+                'status' => 'error',
+                'message' => 'CSRF token không hợp lệ hoặc đã hết hạn.'
+            ], 403);
+        }
         $userId      = (int)($_SESSION['user']['ma_nguoi_dung'] ?? $_SESSION['user_id'] ?? 0);
         $currentRole = (string)($_SESSION['user']['vai_tro'] ?? Rbac::currentRole());
         $fullname    = trim((string)($_POST['ho_va_ten'] ?? ''));
