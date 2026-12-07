@@ -527,7 +527,9 @@ $init_vip_price = $prod['price'] - $init_discount_amount;
                         </h4>
                         <p class="text-muted-custom small mb-0">Nhận xét thực tế &amp; đối chiếu kích cỡ từ các phụ huynh đã mua tại FashionKids</p>
                     </div>
-                    <button class="btn btn-warning rounded-pill px-4 font-weight-bold shadow-sm mt-2 mt-md-0" data-toggle="modal" data-target="#modalReview">
+                    <button type="button" class="btn btn-warning rounded-pill px-4 font-weight-bold shadow-sm mt-2 mt-md-0"
+                            data-toggle="modal" data-target="#modalReview"
+                            onclick="lnktOpenProductReviewModal('<?= htmlspecialchars($prod['name'], ENT_QUOTES, 'UTF-8') ?>', <?= (int)$product_id ?>, 0)">
                         <i class="fa-solid fa-pen-to-square mr-2"></i>Viết Đánh Giá
                     </button>
                 </div>

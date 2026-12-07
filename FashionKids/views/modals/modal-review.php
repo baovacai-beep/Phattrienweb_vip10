@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . '/../../core/Csrf.php';
+$reviewCsrfToken = Csrf::token();
+?>
 <!-- views/modals/modal-review.php -->
 <div class="modal fade" id="modalReview" tabindex="-1" role="dialog" aria-labelledby="modalReviewTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" role="document">
@@ -11,7 +15,10 @@
         </button>
       </div>
 
-      <form action="/controllers/ReviewController.php?action=create" method="POST" enctype="multipart/form-data">
+      <form id="tgb_formSubmitReview" action="/FashionKids/index.php?c=order&a=ajaxSubmitReview" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" id="reviewCsrfTokenInput" value="<?= htmlspecialchars($reviewCsrfToken, ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="product_id" id="reviewProductIdInput" value="">
+        <input type="hidden" name="order_id" id="reviewOrderIdInput" value="0">
         <div class="modal-body p-4">
           <!-- Chọn số sao tương tác -->
           <div class="text-center mb-4">

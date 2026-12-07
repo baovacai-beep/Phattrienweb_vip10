@@ -58,6 +58,20 @@ class AdminController extends Controller {
             return;
         }
 
+        $sessionUser = $_SESSION['user'] ?? [];
+        $staffId = (int)($sessionUser['ma_nguoi_dung'] ?? ($_SESSION['user_id'] ?? 0));
+        $role    = (string)($sessionUser['vai_tro'] ?? ($_SESSION['role'] ?? ''));
+
+        if ($staffId <= 0) {
+            $this->json(['status' => 'error', 'message' => 'Vui lòng đăng nhập để thực hiện thao tác này.'], 401);
+            return;
+        }
+
+        if (!in_array($role, ['quan_tri', 'nhan_vien'], true)) {
+            $this->json(['status' => 'error', 'message' => 'Bạn không có quyền cập nhật tồn kho sản phẩm.'], 403);
+            return;
+        }
+
         if (!Csrf::validate()) {
             $this->json(['status' => 'error', 'message' => 'CSRF token không hợp lệ hoặc đã hết hạn.'], 403);
             return;

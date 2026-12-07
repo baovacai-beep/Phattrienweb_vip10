@@ -564,32 +564,79 @@ $(document).ready(function () {
         });
     };
 
+    window.lnktToggleManualAddress = function (forceManual) {
+        let $provSel = $('#lnkt_provinceSelect');
+        let $distSel = $('#lnkt_districtSelect');
+        let $provMan = $('#lnkt_provinceManual');
+        let $distMan = $('#lnkt_districtManual');
+        let $toggle  = $('#lnkt_manualAddressToggle');
+        if (!$provSel.length || !$provMan.length) return;
+
+        let enableManual = (typeof forceManual === 'boolean')
+            ? forceManual
+            : $provMan.hasClass('d-none');
+
+        if (enableManual) {
+            $provSel.addClass('d-none').prop('disabled', true).prop('required', false);
+            $distSel.addClass('d-none').prop('disabled', true).prop('required', false);
+            $provMan.removeClass('d-none').prop('disabled', false).prop('required', true);
+            $distMan.removeClass('d-none').prop('disabled', false).prop('required', true);
+            $toggle.html('<i class="fa-solid fa-list mr-1"></i>Chọn lại từ danh sách Tỉnh/Quận');
+        } else {
+            $provMan.addClass('d-none').prop('disabled', true).prop('required', false);
+            $distMan.addClass('d-none').prop('disabled', true).prop('required', false);
+            $provSel.removeClass('d-none').prop('disabled', false).prop('required', true);
+            $distSel.removeClass('d-none').prop('disabled', false).prop('required', true);
+            $toggle.html('<i class="fa-solid fa-pen-to-square mr-1"></i>Nhập Tỉnh/Quận thủ công');
+        }
+    };
+
     // Đồng bộ trực tiếp với Provinces Open API (https://provinces.open-api.vn/api/?depth=2)
     window.lnktSyncProvincesOpenApi = function () {
         let statusEl = $('#lnkt_apiStatusText');
+        if (!statusEl.length) return;
         statusEl.html('<i class="fa-solid fa-spinner fa-spin text-info mr-1"></i>Đang tải dữ liệu từ provinces.open-api.vn...');
 
         $.ajax({
             url: 'https://provinces.open-api.vn/api/?depth=2',
             method: 'GET',
-            timeout: 4500,
+            dataType: 'json',
+            timeout: 5000,
             success: function (data) {
-                if (Array.isArray(data) && data.length > 0) {
+                if (Array.isArray(data) && data.length > 0 && data[0] && data[0].name) {
                     let provSelect = $('#lnkt_provinceSelect');
+                    let prevProv = provSelect.val();
                     provSelect.empty();
                     data.forEach(function (prov) {
-                        lnktFallbackDistricts[prov.name] = (prov.districts || []).map(function (d) { return d.name; });
+                        if (!prov || !prov.name) return;
+                        lnktFallbackDistricts[prov.name] = Array.isArray(prov.districts)
+                            ? prov.districts.map(function (d) { return d.name; }).filter(Boolean)
+                            : [];
                         provSelect.append($('<option>', { value: prov.name, text: prov.name }));
                     });
-                    window.lnktOnProvinceChange(data[0].name);
+                    if (prevProv && lnktFallbackDistricts[prevProv]) {
+                        provSelect.val(prevProv);
+                    }
+                    window.lnktOnProvinceChange(provSelect.val() || data[0].name);
+                    window.lnktToggleManualAddress(false);
                     statusEl.html('<i class="fa-solid fa-circle-check text-success mr-1"></i>Đã đồng bộ trực tiếp ' + data.length + ' Tỉnh/Thành từ Provinces Open API!');
+                } else {
+                    statusEl.html('<i class="fa-solid fa-triangle-exclamation text-warning mr-1"></i>Dữ liệu Provinces Open API không hợp lệ. Đang dùng danh sách dự phòng hoặc nhập thủ công.');
                 }
             },
-            error: function () {
-                statusEl.html('<i class="fa-solid fa-circle-check text-success mr-1"></i>Đang sử dụng bộ dữ liệu chuẩn Provinces Open API (Offline-ready).');
+            error: function (xhr, textStatus) {
+                if (textStatus === 'timeout') {
+                    statusEl.html('<i class="fa-solid fa-clock text-warning mr-1"></i>Kết nối Provinces Open API quá thời gian (timeout). Đang dùng danh sách dự phòng — bạn có thể nhập thủ công.');
+                } else {
+                    statusEl.html('<i class="fa-solid fa-triangle-exclamation text-warning mr-1"></i>Không thể kết nối Provinces Open API (lỗi mạng/máy chủ). Đang dùng danh sách dự phòng — bạn có thể nhập thủ công.');
+                }
             }
         });
     };
+
+    if ($('#lnkt_provinceSelect').length) {
+        window.lnktSyncProvincesOpenApi();
+    }
 
     window.lnktChangeCartQty = function (itemId, delta) {
         let inputEl = $('#lnkt_cartQty_' + itemId);
@@ -655,33 +702,87 @@ $(document).ready(function () {
     };
 
     window.lnktSubmitCheckoutOrder = function () {
-        let receiverName = ($('#lnkt_receiverName').val() || '').trim();
-        let receiverPhone = ($('#lnkt_receiverPhone').val() || '').trim();
-        let province = $('#lnkt_provinceSelect').val();
-        let district = $('#lnkt_districtSelect').val();
-        let address = ($('#lnkt_shippingAddress').val() || '').trim();
-        let totalStr = $('#lnkt_summaryTotalAmount').text().trim();
+        const receiverName = ($('#lnkt_receiverName').val() || '').trim();
+        const receiverPhone = ($('#lnkt_receiverPhone').val() || '').trim();
+        const isManualAddr = $('#lnkt_provinceManual').length && !$('#lnkt_provinceManual').hasClass('d-none');
+        const province = ((isManualAddr ? $('#lnkt_provinceManual').val() : $('#lnkt_provinceSelect').val()) || '').trim();
+        const district = ((isManualAddr ? $('#lnkt_districtManual').val() : $('#lnkt_districtSelect').val()) || '').trim();
+        const address = ($('#lnkt_shippingAddress').val() || '').trim();
+        const note = ($('#lnkt_orderNote').val() || '').trim();
+        const paymentType = ($('input[name="payment_method"]:checked').val() || 'COD').toLowerCase();
 
-        if ($('.lnkt-cart-row').length === 0) {
-            alert('Giỏ hàng đang trống! Vui lòng chọn ít nhất 1 sản phẩm trước khi thanh toán.');
-            return;
-        }
-        if (!receiverName || !receiverPhone || !address) {
-            alert('Vui lòng nhập đầy đủ Họ tên phụ huynh, Số điện thoại và Địa chỉ nhận hàng!');
+        if (!receiverName || !receiverPhone || !province || !district || !address) {
+            alert('Vui long dien day du thong tin giao hang.');
             return;
         }
 
-        alert(
-            'Đã thực thi Stored Procedure lnkt_create_order thành công!\n' +
-            '• Mã vận đơn: #FK-ORD-202608\n' +
-            '• Người nhận: ' + receiverName + ' (' + receiverPhone + ')\n' +
-            '• Giao đến: ' + address + ', ' + district + ', ' + province + '\n' +
-            '• Tổng thanh toán thực tế: ' + totalStr
-        );
-        window.location.href = '/FashionKids/views/pages/order-tracking.php?status=cho_duyet';
+        const items = [];
+        let invalidItem = false;
+
+        $('.lnkt-cart-row').each(function () {
+            const row = $(this);
+            const productId = Number(row.attr('data-product-id'));
+            const size = String(row.attr('data-size') || '').trim();
+            const quantity = Number(row.find('input[type="number"]').first().val());
+
+            if (!Number.isInteger(productId) || productId <= 0 ||
+                !size || !Number.isInteger(quantity) || quantity <= 0) {
+                invalidItem = true;
+                return false;
+            }
+
+            items.push({
+                product_id: productId,
+                size: size,
+                quantity: quantity
+            });
+        });
+
+        if (invalidItem || items.length === 0) {
+            alert('Thong tin san pham trong gio hang khong hop le.');
+            return;
+        }
+
+        const button = $('#lnkt_btnSubmitCheckout');
+        button.prop('disabled', true);
+
+        $.ajax({
+            url: '/FashionKids/index.php?c=order&a=ajaxCreateOrder',
+            type: 'POST',
+            data: JSON.stringify({
+                receiver_name: receiverName,
+                receiver_phone: receiverPhone,
+                receiver_email: '',
+                shipping_address: address,
+                province: province,
+                district: district,
+                note: note,
+                payment_type: paymentType,
+                items: items
+            }),
+            contentType: 'application/json; charset=utf-8',
+            dataType: 'json',
+            timeout: 20000,
+
+            success: function (res) {
+                if (res && res.status === 'success') {
+                    window.location.href = '/FashionKids/index.php?c=order&a=success';
+                    return;
+                }
+
+                alert((res && res.message) || 'Khong the tao don hang.');
+                button.prop('disabled', false);
+            },
+
+            error: function (xhr) {
+                const message = xhr.responseJSON && xhr.responseJSON.message
+                    ? xhr.responseJSON.message
+                    : 'Khong the ket noi may chu. Vui long thu lai.';
+                alert(message);
+                button.prop('disabled', false);
+            }
+        });
     };
-
-    // ------------------------------------------------------------------------
     // 4. MH 06: Theo dõi Tiến trình Đơn hàng Stepper 5 Bước (order-tracking.php)
     // ------------------------------------------------------------------------
     window.lnktSetTrackingStatus = function (statusKey) {
@@ -744,12 +845,79 @@ $(document).ready(function () {
         alert('Đã tải dữ liệu hành trình thời gian thực cho mã vận đơn #' + code.replace(/^#/, '') + '!');
     };
 
-    window.lnktOpenProductReviewModal = function (productName) {
-        $('#lnkt_reviewModalProductName').text(productName);
+    window.lnktOpenProductReviewModal = function (productName, productId, orderId) {
+        $('#lnkt_reviewModalProductName').text(productName || 'Sản phẩm');
+        if (productId) {
+            $('#reviewProductIdInput').val(productId);
+        }
+        if (typeof orderId !== 'undefined' && orderId !== null) {
+            $('#reviewOrderIdInput').val(orderId);
+        }
         if ($('#modalReview').length === 0) {
             $('#lnkt_fallbackReviewModal').modal('show');
         }
     };
+
+    const starLabels = { 1: 'Chưa hài lòng', 2: 'Tạm ổn', 3: 'Bình thường', 4: 'Hài lòng', 5: 'Tuyệt vời' };
+    $(document).on('click', '#modalReview .star-picker-item', function () {
+        const val = parseInt($(this).attr('data-value'), 10) || 5;
+        $('#ratingScoreInput').val(val);
+        $('#modalReview .star-picker-item').each(function () {
+            const itemVal = parseInt($(this).attr('data-value'), 10) || 0;
+            $(this).toggleClass('active text-warning', itemVal <= val);
+        });
+        $('#starRatingLabel').text(starLabels[val] || 'Tuyệt vời');
+    });
+
+    $(document).on('submit', '#tgb_formSubmitReview', function (e) {
+        e.preventDefault();
+        const form = $(this);
+        const productId = parseInt($('#reviewProductIdInput').val(), 10) || 0;
+        const orderId   = parseInt($('#reviewOrderIdInput').val(), 10) || 0;
+        const rating    = parseInt($('#ratingScoreInput').val(), 10) || 5;
+        const content   = (form.find('textarea[name="review_content"]').val() || '').trim();
+        const csrfToken = $('#reviewCsrfTokenInput').val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        if (productId <= 0) {
+            alert('Không xác định được sản phẩm cần đánh giá.');
+            return;
+        }
+        if (content.length < 5) {
+            alert('Vui lòng nhập cảm nhận tối thiểu 5 ký tự.');
+            return;
+        }
+
+        const submitBtn = form.find('button[type="submit"]');
+        submitBtn.prop('disabled', true);
+
+        $.ajax({
+            url: '/FashionKids/index.php?c=order&a=ajaxSubmitReview',
+            type: 'POST',
+            data: JSON.stringify({
+                product_id: productId,
+                order_id: orderId,
+                rating_score: rating,
+                review_content: content
+            }),
+            contentType: 'application/json; charset=utf-8',
+            headers: { 'X-CSRF-Token': csrfToken },
+            dataType: 'json',
+            success: function (res) {
+                alert((res && res.message) || 'Đã gửi đánh giá sản phẩm thành công!');
+                form[0].reset();
+                $('#modalReview').modal('hide');
+            },
+            error: function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.message)
+                    ? xhr.responseJSON.message
+                    : 'Không thể gửi đánh giá lúc này. Vui lòng thử lại.';
+                alert(msg);
+            },
+            complete: function () {
+                submitBtn.prop('disabled', false);
+            }
+        });
+    });
 
     window.lnktSubmitFallbackReview = function () {
         let prodName = $('#lnkt_reviewModalProductName').text().trim();
@@ -948,14 +1116,13 @@ $(document).ready(function () {
         }
 
         Array.from(fileList).slice(0, 5).forEach(function (file, idx) {
-            let col = $('<div class="col-4 px-1 mb-2"></div>');
-            col.html(
-                '<div class="p-2 rounded border bg-milk-cream text-center small">' +
-                '<i class="fa-solid fa-image text-peach h4 mb-1 d-block"></i>' +
-                '<span class="font-weight-bold text-slate d-block text-truncate">' + (idx + 1) + '. ' + file.name + '</span>' +
-                '<small class="text-muted-custom">' + Math.round(file.size / 1024) + ' KB</small>' +
-                '</div>'
-            );
+            const col = $('<div class="col-4 px-1 mb-2"></div>');
+            const box = $('<div class="p-2 rounded border bg-milk-cream text-center small"></div>');
+            const icon = $('<i class="fa-solid fa-image text-peach h4 mb-1 d-block"></i>');
+            const nameSpan = $('<span class="font-weight-bold text-slate d-block text-truncate"></span>').text((idx + 1) + '. ' + file.name);
+            const sizeSmall = $('<small class="text-muted-custom"></small>').text(Math.round(file.size / 1024) + ' KB');
+            box.append(icon, nameSpan, sizeSmall);
+            col.append(box);
             previewContainer.append(col);
         });
     };
@@ -967,28 +1134,77 @@ $(document).ready(function () {
         );
     };
 
-    $('#lnkt_formKolCasting').on('submit', function (e) {
+        $('#lnkt_formKolCasting').on('submit', function (e) {
         e.preventDefault();
-        let photoCount = parseInt($('#lnkt_kolPhotoCount').val(), 10) || 0;
-        let isGuardianChecked = $('#lnkt_guardianConsentCheck').is(':checked');
-        let babyName = ($('#lnkt_kolBabyName').val() || '').trim();
-        let autoAge = $('#lnkt_kolCalculatedAgeText').val();
 
-        if (photoCount < 2 || photoCount > 5) {
-            alert('Hồ sơ Casting yêu cầu đính kèm từ 2 đến 5 ảnh chân dung và toàn thân của bé!');
+        const form = this;
+        const files = $(form).find('input[name="kol_photos[]"]')[0];
+        const consent = $('#lnkt_guardianConsentCheck').is(':checked');
+
+        if (!files || files.files.length < 2 || files.files.length > 5) {
+            alert('Vui lòng chọn từ 2 đến 5 ảnh thật của bé.');
             return;
         }
-        if (!isGuardianChecked) {
-            alert('Vui lòng đánh dấu xác nhận cam kết từ người giám hộ hợp pháp!');
+        const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        for (let i = 0; i < files.files.length; i++) {
+            const f = files.files[i];
+            if (f.size <= 0 || f.size > 5 * 1024 * 1024) {
+                alert('Mỗi ảnh tải lên phải có dung lượng tối đa 5MB.');
+                return;
+            }
+            if (f.type && allowedMimes.indexOf(f.type) === -1) {
+                alert('Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP.');
+                return;
+            }
+        }
+        if (!consent) {
+            alert('Vui lòng xác nhận cam kết của người giám hộ.');
             return;
         }
 
-        alert(
-            'Nộp hồ sơ Casting KOL Nhí thành công!\n' +
-            '• Bé ứng tuyển: ' + babyName + ' (' + autoAge + ')\n' +
-            '• Số lượng ảnh media: ' + photoCount + ' ảnh\n' +
-            '• Cam kết người giám hộ: Đã xác nhận hợp lệ.'
-        );
+        let email = $('#lnkt_guardianEmail');
+        if (!email.length) {
+            alert('Không tìm thấy ô email phụ huynh. Vui lòng tải lại trang.');
+            return;
+        }
+        if (!email.val().trim()) {
+            alert('Vui lòng nhập email phụ huynh.');
+            email.trigger('focus');
+            return;
+        }
+
+        const data = new FormData(form);
+        data.set('guardian_email', email.val().trim());
+        data.set('guardian_consent', '1');
+
+        const button = $('#lnkt_btnSubmitKolCasting');
+        button.prop('disabled', true);
+
+        $.ajax({
+            url: 'index.php?c=kol&a=submit',
+            method: 'POST',
+            data: data,
+            processData: false,
+            contentType: false,
+            dataType: 'json'
+        }).done(function (res) {
+            if (res && res.success) {
+                alert(res.message || 'Đã gửi hồ sơ thành công.');
+                form.reset();
+                $('#lnkt_kolPhotoCount').val('0');
+                $('#lnkt_kolMediaPreviewList').empty();
+                $('#lnkt_kolMediaStatusTitle').text('Nhấn để chọn từ 2 đến 5 ảnh chân dung & toàn thân của bé (JPG, PNG, WEBP)');
+            } else {
+                alert((res && res.message) || 'Không thể gửi hồ sơ.');
+            }
+        }).fail(function (xhr) {
+            const message = xhr.responseJSON && xhr.responseJSON.message
+                ? xhr.responseJSON.message
+                : 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+            alert(message);
+        }).always(function () {
+            button.prop('disabled', false);
+        });
     });
 
     // ------------------------------------------------------------------------

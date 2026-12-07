@@ -114,6 +114,8 @@ $init_reward_points = floor($init_total_amount / 10000);
                                     <tr class="lnkt-cart-row"
                                         id="lnkt_cartRow_<?= $item['item_id'] ?>"
                                         data-item-id="<?= $item['item_id'] ?>"
+                                        data-product-id="<?= (int)$item['product_id'] ?>"
+                                        data-size="<?= htmlspecialchars($item['size'], ENT_QUOTES, 'UTF-8') ?>"
                                         data-price="<?= $item['price'] ?>">
                                         <td>
                                             <div class="d-flex align-items-center">
@@ -249,9 +251,15 @@ $init_reward_points = floor($init_total_amount / 10000);
                                     <option value="Tỉnh Bình Dương">Tỉnh Bình Dương</option>
                                     <option value="Tỉnh Đồng Nai">Tỉnh Đồng Nai</option>
                                 </select>
+                                <input type="text" id="lnkt_provinceManual" name="province" class="form-control d-none"
+                                       placeholder="Nhập tên Tỉnh / Thành phố..." disabled>
                                 <small id="lnkt_apiStatusText" class="text-muted-custom d-block mt-1">
                                     <i class="fa-solid fa-circle-check text-success mr-1"></i>Sẵn sàng kết nối <code>provinces.open-api.vn/api/?depth=2</code>
                                 </small>
+                                <a href="javascript:void(0)" id="lnkt_manualAddressToggle" onclick="lnktToggleManualAddress()"
+                                   class="small text-peach font-weight-bold d-inline-block mt-1">
+                                    <i class="fa-solid fa-pen-to-square mr-1"></i>Nhập Tỉnh/Quận thủ công
+                                </a>
                             </div>
 
                             <div class="form-group col-12 col-md-6">
@@ -266,6 +274,8 @@ $init_reward_points = floor($init_total_amount / 10000);
                                     <option value="Quận Phú Nhuận">Quận Phú Nhuận</option>
                                     <option value="Thành phố Thủ Đức">Thành phố Thủ Đức</option>
                                 </select>
+                                <input type="text" id="lnkt_districtManual" name="district" class="form-control d-none"
+                                       placeholder="Nhập tên Quận / Huyện..." disabled>
                             </div>
                         </div>
 

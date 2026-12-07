@@ -598,10 +598,17 @@ BEGIN
     DECLARE v_ma_nguoi_dung INT;
     DECLARE v_tong_tien     DECIMAL(12,2);
     DECLARE v_diem_cong     INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
     SELECT `trang_thai_don_hang`, `ma_nguoi_dung`, `tong_tien_thanh_toan`
     INTO v_trang_thai_cu, v_ma_nguoi_dung, v_tong_tien
     FROM `lnkt_don_hang`
-    WHERE `ma_don_hang` = p_ma_don_hang;
+    WHERE `ma_don_hang` = p_ma_don_hang
+    FOR UPDATE;
     IF v_trang_thai_cu IS NULL THEN
         SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'Lỗi [LNKT_ERR_04]: Đơn hàng cần xử lý không tồn tại!';
@@ -633,6 +640,7 @@ BEGIN
     SET `trang_thai_don_hang` = p_trang_thai_moi,
         `ma_nhan_vien_xu_ly`  = p_ma_nhan_vien
     WHERE `ma_don_hang` = p_ma_don_hang;
+    COMMIT;
 END//
 
 -- 9. sp_lnkt_xet_duyet_kol_nhi

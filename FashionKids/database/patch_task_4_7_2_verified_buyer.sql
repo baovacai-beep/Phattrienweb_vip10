@@ -1,0 +1,16 @@
+-- TASK 4.7.2 - VERIFIED BUYER
+-- Backend must call:
+-- CALL sp_tgb_gui_danh_gia_san_pham(
+--     :ma_san_pham,
+--     :ma_nguoi_dung,
+--     :ma_don_hang,
+--     :so_sao_danh_gia,
+--     :noi_dung_danh_gia
+-- );
+--
+-- The stored procedure already validates:
+-- 1. Rating is between 1 and 5.
+-- 2. Order belongs to the logged-in customer.
+-- 3. Order status is hoan_tat.
+-- 4. Product belongs to the order.
+-- 5. Duplicate review is rejected.

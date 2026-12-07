@@ -4,10 +4,13 @@ require_once __DIR__ . "/../layouts/header.php";
 require_once __DIR__ . "/../layouts/navbar.php";
 
 // Trạng thái khởi tạo mặc định (có thể truyền qua ?status=hoan_tat, mặc định 'hoan_tat' để hiển thị ngay nút ★ Viết đánh giá sản phẩm hoặc chuyển đổi trực tiếp)
-$init_status = isset($_GET['status']) ? htmlspecialchars($_GET['status']) : 'hoan_tat';
+$order = $orderData['order'] ?? [];
+$dbStatus = $order['trang_thai_don_hang'] ?? 'cho_duyet';
+$init_status = $_GET['status'] ?? $dbStatus;
+$init_status = htmlspecialchars((string)$init_status, ENT_QUOTES, 'UTF-8');
 $valid_statuses = ['cho_duyet', 'da_xac_nhan', 'dang_giao', 'hoan_tat', 'da_huy'];
 if (!in_array($init_status, $valid_statuses, true)) {
-    $init_status = 'hoan_tat';
+    $init_status = 'cho_duyet';
 }
 
 // Danh sách 5 bước trong Stepper Timeline (lnkt_orders.status)
@@ -15,70 +18,50 @@ $lnkt_stepper_steps = [
     [
         'key'   => 'cho_duyet',
         'label' => 'Chờ duyệt',
-        'time'  => '08/11/2026 08:15',
         'desc'  => 'Đơn hàng mới tạo thành công',
         'icon'  => 'fa-file-invoice'
     ],
     [
         'key'   => 'da_xac_nhan',
         'label' => 'Đã xác nhận',
-        'time'  => '08/11/2026 09:00',
         'desc'  => 'Nhân viên đã kiểm kho & đóng gói',
         'icon'  => 'fa-box-open'
     ],
     [
         'key'   => 'dang_giao',
         'label' => 'Đang giao',
-        'time'  => '08/11/2026 13:30',
         'desc'  => 'Bưu tá đang trên đường giao hàng',
         'icon'  => 'fa-truck-fast'
     ],
     [
         'key'   => 'hoan_tat',
         'label' => 'Hoàn tất',
-        'time'  => '08/11/2026 16:45',
         'desc'  => 'Phụ huynh đã nhận hàng & tích điểm',
         'icon'  => 'fa-circle-check'
     ],
     [
         'key'   => 'da_huy',
         'label' => 'Đã hủy',
-        'time'  => '--:--',
         'desc'  => 'Đơn hàng hủy theo yêu cầu',
         'icon'  => 'fa-ban'
     ]
 ];
 
 // Chi tiết các sản phẩm trong đơn hàng #FK-ORD-202608
-$lnkt_tracked_items = [
-    [
-        'product_id' => 101,
-        'sku'        => 'FK-LBN-01',
-        'name'       => 'Váy Công Chúa Sợi Tre Phối Ren Hoa Cúc Họa Mi',
-        'size'       => 'Size 2 (2-3T)',
-        'quantity'   => 1,
-        'price'      => 285000,
-        'icon'       => 'fa-person-dress text-peach'
-    ],
-    [
-        'product_id' => 102,
-        'sku'        => 'FK-LBN-02',
-        'name'       => 'Bộ Thun Sợi Tre Làm Mát Khủng Long Nhí Năng Động',
-        'size'       => 'Size 3 (2-3T)',
-        'quantity'   => 2,
-        'price'      => 225000,
-        'icon'       => 'fa-shirt text-info'
-    ],
-    [
-        'product_id' => 103,
-        'sku'        => 'FK-LBN-03',
-        'name'       => 'Giày Sandal Tập Đi Đế Cao Su Non Lót Sợi Tre Êm Chân',
-        'size'       => 'Size 22 (13cm)',
-        'quantity'   => 1,
-        'price'      => 210000,
-        'icon'       => 'fa-shoe-prints text-warning'
-    ]
-];
+
+
+$lnkt_tracked_items = array_map(function ($item) {
+    return [
+        'product_id' => $item['ma_san_pham'],
+        'sku'        => 'FK-' . $item['ma_san_pham'],
+        'name'       => $item['ten_san_pham'],
+        'size'       => $item['kich_co_chon'],
+        'quantity'   => (int)$item['so_luong'],
+        'price'      => (float)$item['don_gia_mua'],
+        'icon'       => 'fa-shirt'
+    ];
+}, $order['items'] ?? []);
+
 ?>
 
 <div class="container my-4 my-md-5" id="lnkt_order_tracking_section">
@@ -161,19 +144,29 @@ $lnkt_tracked_items = [
         <div class="d-flex flex-wrap justify-content-between align-items-center pb-3 mb-4 border-bottom">
             <div>
                 <span class="small text-muted-custom font-weight-bold text-uppercase">Mã Vận Đơn Điện Tử:</span>
-                <h4 class="font-weight-bold text-slate mb-0 d-inline-block ml-1" id="lnkt_displayOrderCode">#FK-ORD-202608</h4>
-                <div class="small text-muted-custom mt-1">
-                    Người nhận: <strong>Võ Thị Thanh Thảo</strong> (0918889999) • Quận Bình Thạnh, TP. Hồ Chí Minh
+                <h4 class="font-weight-bold text-slate mb-0 d-inline-block ml-1" id="lnkt_displayOrderCode">#FK-<?= (int)($order['ma_don_hang'] ?? 0) ?></h4>
+                                                <div class="small text-muted-custom mt-1">
+                    Người nhận: <strong><?= htmlspecialchars($order['ten_nguoi_nhan'] ?? '', ENT_QUOTES, 'UTF-8') ?></strong>
+                    (<?= htmlspecialchars($order['so_dien_thoai_nhan'] ?? '', ENT_QUOTES, 'UTF-8') ?>)
+                    • <?= htmlspecialchars(implode(', ', array_filter([
+                        $order['dia_chi_giao_hang'] ?? '',
+                        $order['phuong_xa'] ?? '',
+                        $order['quan_huyen'] ?? '',
+                        $order['tinh_thanh_pho'] ?? ''
+                    ])), ENT_QUOTES, 'UTF-8') ?>
                 </div>
             </div>
 
             <div class="mt-2 mt-md-0 text-md-right">
-                <span id="lnkt_currentStatusBadge" class="badge badge-mint px-3 py-2 rounded-pill h6 mb-0">
-                    <i class="fa-solid fa-circle-check mr-1"></i> Trạng thái: Hoàn tất (hoan_tat)
+                                <span id="lnkt_currentStatusBadge" class="badge badge-mint px-3 py-2 rounded-pill h6 mb-0">
+                    <i class="fa-solid fa-circle-info mr-1"></i>
+                    Trạng thái: <?= htmlspecialchars($statusLabels[$init_status] ?? 'Chờ duyệt', ENT_QUOTES, 'UTF-8') ?>
+                    (<?= htmlspecialchars($init_status, ENT_QUOTES, 'UTF-8') ?>)
                 </span>
-                <div class="small text-muted-custom mt-1">
-                    Nhân viên thụ lý (<code>handled_by</code>): <strong>Lê Nguyễn Khánh Trình (#NV02)</strong>
-                </div>
+                                <div class="small text-muted-custom mt-1">
+    Nhân viên xử lý:
+    <strong><?= htmlspecialchars($order['ten_nhan_vien_xu_ly'] ?? 'Chưa phân công nhân viên', ENT_QUOTES, 'UTF-8') ?></strong>
+</div>
             </div>
         </div>
 
@@ -190,20 +183,29 @@ $lnkt_tracked_items = [
                     <small class="lnkt-stepper-desc text-muted-custom d-block">
                         <?= htmlspecialchars($step['desc']) ?>
                     </small>
-                    <span class="badge badge-light border mt-1 small lnkt-stepper-time">
-                        <?= htmlspecialchars($step['time']) ?>
-                    </span>
+                    <?php
+    if ($step['key'] === 'cho_duyet' && !empty($order['ngay_dat_hang'])):
+?>
+    <span class="badge badge-light border mt-1 small">
+        Đặt hàng: <?= htmlspecialchars(date('d/m/Y H:i', strtotime($order['ngay_dat_hang'])), ENT_QUOTES, 'UTF-8') ?>
+    </span>
+<?php elseif ($step['key'] === $init_status && !empty($order['ngay_cap_nhat']) && $step['key'] !== 'cho_duyet'): ?>
+    <span class="badge badge-light border mt-1 small">
+        Cập nhật gần nhất: <?= htmlspecialchars(date('d/m/Y H:i', strtotime($order['ngay_cap_nhat'])), ENT_QUOTES, 'UTF-8') ?>
+    </span>
+<?php endif; ?>
                 </div>
             <?php endforeach; ?>
         </div>
 
         <!-- THÔNG BÁO KHI ĐƠN HÀNG ĐẠT TRẠNG THÁI HOÀN TẤT (hoan_tat) & NÚT VÀNG BƠ (#FDE2B8) -->
-        <div id="lnkt_completedReviewBanner" class="mt-4 p-3 p-md-4 rounded lnkt-completed-callout shadow-sm">
+        <?php if ($init_status === 'hoan_tat'): ?>
+<div id="lnkt_completedReviewBanner" class="mt-4 p-3 p-md-4 rounded lnkt-completed-callout shadow-sm">
             <div class="row align-items-center">
                 <div class="col-12 col-lg-8 mb-3 mb-lg-0">
                     <div class="d-flex align-items-center mb-1">
                         <span class="badge badge-mint px-2 py-1 rounded-pill mr-2">Đơn hàng hoan_tat</span>
-                        <small class="font-weight-bold text-slate">Đã cộng +85 điểm thưởng vào thẻ VIP Vàng</small>
+                        <small class="font-weight-bold text-slate">Đơn hàng đã hoàn tất. Cảm ơn bạn đã mua sắm tại FashionKids!</small>
                     </div>
                     <h5 class="font-weight-bold text-slate mb-1">
                         Cảm ơn phụ huynh đã mua sắm tại FashionKids!
@@ -214,15 +216,17 @@ $lnkt_tracked_items = [
                 </div>
                 <div class="col-12 col-lg-4 text-lg-right">
                     <!-- Nút màu vàng bơ (#FDE2B8) với nhãn "★ Viết đánh giá sản phẩm" mở Modal đánh giá (MH 19) -->
+                    <?php $firstReviewItem = $lnkt_tracked_items[0] ?? null; ?>
                     <button type="button"
                             class="btn lnkt-btn-buttercup px-4 py-2 shadow-sm font-weight-bold"
                             data-toggle="modal" data-target="#modalReview"
-                            onclick="lnktOpenProductReviewModal('Váy Công Chúa Sợi Tre Phối Ren Hoa Cúc Họa Mi')">
+                            onclick="lnktOpenProductReviewModal('<?= htmlspecialchars($firstReviewItem['name'] ?? 'Sản phẩm trong đơn hàng', ENT_QUOTES, 'UTF-8') ?>', <?= (int)($firstReviewItem['product_id'] ?? 0) ?>, <?= (int)($order['ma_don_hang'] ?? 0) ?>)">
                         &#9733; Viết đánh giá sản phẩm
                     </button>
                 </div>
             </div>
         </div>
+<?php endif; ?>
     </div>
 
     <!-- ====================================================================
@@ -280,7 +284,7 @@ $lnkt_tracked_items = [
                                             <button type="button"
                                                     class="btn btn-sm lnkt-btn-buttercup lnkt-item-review-btn px-3 py-1 font-weight-bold shadow-sm"
                                                     data-toggle="modal" data-target="#modalReview"
-                                                    onclick="lnktOpenProductReviewModal('<?= htmlspecialchars($item['name'], ENT_QUOTES) ?>')">
+                                                    onclick="lnktOpenProductReviewModal('<?= htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') ?>', <?= (int)$item['product_id'] ?>, <?= (int)($order['ma_don_hang'] ?? 0) ?>)">
                                                 &#9733; Viết đánh giá sản phẩm
                                             </button>
                                             <span class="small text-muted-custom lnkt-item-pending-review d-none">
@@ -305,26 +309,68 @@ $lnkt_tracked_items = [
 
                 <div class="d-flex justify-content-between small mb-2">
                     <span class="text-muted-custom">Tiền tạm tính (<code>subtotal</code>):</span>
-                    <span class="font-weight-bold text-slate">945.000 đ</span>
+                    <span class="font-weight-bold text-slate"><?= number_format((float)($order['tien_hang_tam_tinh'] ?? 0), 0, ',', '.') ?> đ</span>
                 </div>
                 <div class="d-flex justify-content-between small mb-2">
                     <span class="text-muted-custom">Chiết khấu VIP Vàng (-10%):</span>
-                    <span class="font-weight-bold text-success">-94.500 đ</span>
+                    <span class="font-weight-bold text-success">-<?= number_format((float)($order['tien_giam_gia'] ?? 0), 0, ',', '.') ?> đ</span>
                 </div>
                 <div class="d-flex justify-content-between small mb-3 pb-2 border-bottom">
                     <span class="text-muted-custom">Phí vận chuyển:</span>
-                    <span class="badge badge-mint px-2 py-0 rounded-pill">Miễn phí</span>
-                </div>
+                    <span class="font-weight-bold text-slate"><?= number_format((float)($order['phi_van_chuyen'] ?? 0), 0, ',', '.') ?> đ</span></div>
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <span class="font-weight-bold text-slate">Tổng thu thực tế:</span>
-                    <span class="h5 font-weight-bold text-peach mb-0">850.500 đ</span>
+                    <span class="h5 font-weight-bold text-peach mb-0"><?= number_format((float)($order['tong_tien_thanh_toan'] ?? 0), 0, ',', '.') ?> đ</span>
                 </div>
+                <?php
+                    $paymentStatusMap = [
+                        'chua_thanh_toan'  => 'Chưa thanh toán',
+                        'cho_chuyen_khoan' => 'Chờ chuyển khoản',
+                        'da_thanh_toan'    => 'Đã thanh toán'
+                    ];
+                    $payMethod = strtolower((string)($order['phuong_thuc_thanh_toan'] ?? 'cod'));
+                    $payStatus = (string)($order['trang_thai_thanh_toan'] ?? 'chua_thanh_toan');
+                    $payLabel  = $paymentStatusMap[$payStatus] ?? $payStatus;
+                    $orderTotalNum    = (float)($order['tong_tien_thanh_toan'] ?? 0);
+                    $receivedAmount   = (float)($order['so_tien_da_nhan'] ?? 0);
+                    $remainingAmount  = max(0, $orderTotalNum - $receivedAmount);
+                    $transferCode     = !empty($order['ma_don_hang']) ? ('FK' . (int)$order['ma_don_hang']) : '';
+                    $qrImageUrl       = (string)($orderData['payment_result']['qr_image'] ?? '');
+                ?>
+                <div class="small text-muted-custom mb-3">
+                    Phương thức: <strong><?= strtoupper(htmlspecialchars($payMethod)) ?></strong>
+                    <br>
+                    Trạng thái thanh toán:
+                    <strong><?= htmlspecialchars($payLabel) ?></strong> (<code><?= htmlspecialchars($payStatus) ?></code>)
+                    <br>
+                    Đã nhận: <strong><?= number_format($receivedAmount, 0, ',', '.') ?> đ</strong>
+                    <?php if ($payMethod === 'vietqr' && $payStatus !== 'da_thanh_toan' && $remainingAmount > 0): ?>
+                        <br>
+                        Còn thiếu: <strong class="text-danger"><?= number_format($remainingAmount, 0, ',', '.') ?> đ</strong>
+                    <?php endif; ?>
+                </div>
+                <?php if ($payMethod === 'vietqr' && $payStatus !== 'da_thanh_toan' && $transferCode !== ''): ?>
+                    <div class="p-3 rounded bg-white border text-center mb-3">
+                        <?php if ($qrImageUrl !== ''): ?>
+                            <img src="<?= htmlspecialchars($qrImageUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                 alt="Mã VietQR đơn hàng <?= htmlspecialchars($transferCode, ENT_QUOTES, 'UTF-8') ?>"
+                                 class="img-fluid mb-2" style="max-width: 200px;">
+                        <?php endif; ?>
+                        <div class="small text-slate">
+                            Nội dung chuyển khoản: <strong class="text-peach"><?= htmlspecialchars($transferCode) ?></strong>
+                        </div>
+                        <div class="small text-muted-custom">
+                            Số tiền: <strong><?= number_format($remainingAmount > 0 ? $remainingAmount : $orderTotalNum, 0, ',', '.') ?> đ</strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
 
                 <div class="p-3 rounded bg-milk-cream border small text-slate mt-auto">
                     <div class="font-weight-bold mb-1">
                         <i class="fa-solid fa-location-dot text-peach mr-1"></i>Địa chỉ nhận hàng:
                     </div>
-                    <div>Số 120 Điện Biên Phủ, Phường 17, Quận Bình Thạnh, TP. Hồ Chí Minh</div>
+                    <div><?= htmlspecialchars(implode(", ", array_filter([$order['dia_chi_giao_hang'] ?? "", $order['phuong_xa'] ?? "", $order['quan_huyen'] ?? "", $order['tinh_thanh_pho'] ?? ""])), ENT_QUOTES, "UTF-8") ?></div>
                 </div>
             </div>
         </div>
@@ -361,7 +407,7 @@ $lnkt_tracked_items = [
                 </div>
                 <div class="form-group">
                     <label class="small font-weight-bold text-slate">Nhận xét thực tế về chất liệu &amp; phom dáng:</label>
-                    <textarea id="lnkt_reviewCommentText" class="form-control" rows="3">Vải sợi tre cực kỳ mềm mát, bé mặc vừa in theo gợi ý size thước dây!</textarea>
+                    <textarea id="lnkt_reviewCommentText" class="form-control" rows="3"></textarea>
                 </div>
                 <button type="button" onclick="lnktSubmitFallbackReview()" class="btn btn-pastel-primary btn-block font-weight-bold py-2">
                     <i class="fa-solid fa-paper-plane mr-1"></i> Gửi Đánh Giá Sản Phẩm
@@ -372,9 +418,8 @@ $lnkt_tracked_items = [
 </div>
 
 <?php
-if (file_exists("../modals/modal-review.php")) {
+if (file_exists(__DIR__ . "/../modals/modal-review.php")) {
     require_once __DIR__ . "/../modals/modal-review.php";
 }
 require_once __DIR__ . "/../layouts/footer.php";
 ?>
-
