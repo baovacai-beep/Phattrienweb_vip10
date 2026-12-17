@@ -263,6 +263,7 @@ class ProductController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST)!'], 405);
         }
+        $this->requireCsrf(true);
 
         try {
             $rawId   = trim((string)($_POST['product_id'] ?? $_POST['ma_san_pham'] ?? '101'));
@@ -376,6 +377,7 @@ class ProductController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST)!'], 405);
         }
+        $this->requireCsrf(true);
 
         try {
             $rawId    = trim((string)($_POST['product_id'] ?? $_POST['ma_san_pham'] ?? ''));
@@ -432,6 +434,7 @@ class ProductController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST)!'], 405);
         }
+        $this->requireCsrf(true);
 
         $productId   = trim((string)($_POST['product_id'] ?? ''));
         $sku         = trim((string)($_POST['sku'] ?? ''));

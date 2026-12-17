@@ -23,7 +23,7 @@ if (!defined('GHN_API_BASE')) {
     );
 }
 if (!defined('SHIPPING_WEBHOOK_SECRET')) {
-    define('SHIPPING_WEBHOOK_SECRET', Env::get('SHIPPING_WEBHOOK_SECRET', 'fk_webhook_demo_secret_2026'));
+    define('SHIPPING_WEBHOOK_SECRET', Env::get('SHIPPING_WEBHOOK_SECRET', ''));
 }
 
 // 2. Google OAuth 2.0

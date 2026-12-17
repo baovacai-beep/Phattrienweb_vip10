@@ -4068,7 +4068,7 @@ $(document).ready(function () {
         $('#fk_kolModalHeight').text(($b.attr('data-height') || '') + ' cm');
         $('#fk_kolModalWeight').text(($b.attr('data-weight') || '') + ' kg');
         $('#fk_kolModalTalent').text($b.attr('data-talent') || '');
-        $('#fk_kolModalGuardian').text($b.attr('data-guardian') || 'Phụ huynh đồng hành');
+        $('#fk_kolModalGuardian').text('Đã có xác nhận đồng ý của Phụ huynh / Người giám hộ');
         $('#fk_kolModalMainPhoto').attr('src', photos[0]);
 
         let $thumbs = $('#fk_kolModalThumbs').empty();

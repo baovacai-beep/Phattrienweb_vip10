@@ -9,14 +9,8 @@ $rtModel  = new RealtimeContentModel();
 $articles = $rtModel->getArticles('all', '', 'newest');
 $featured = $articles[0] ?? null;
 
-$allKolsForMag = $rtModel->getKolApplications();
+$allKolsForMag = $rtModel->getPublicApprovedKols();
 usort($allKolsForMag, static function ($a, $b) {
-    $prio = ['trung_tuyen' => 1, 'moi_phong_van' => 2, 'cho_duyet' => 3];
-    $pa = $prio[$a['status'] ?? 'cho_duyet'] ?? 9;
-    $pb = $prio[$b['status'] ?? 'cho_duyet'] ?? 9;
-    if ($pa !== $pb) {
-        return $pa <=> $pb;
-    }
     return ((int)($b['id'] ?? 0)) <=> ((int)($a['id'] ?? 0));
 });
 $kolSpotlight = array_slice($allKolsForMag, 0, 4);

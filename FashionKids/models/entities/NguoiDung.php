@@ -54,18 +54,20 @@ abstract class NguoiDung {
     public function setVaiTro(string $val): void { $this->vaiTro = $val; }
 
     /**
-     * Xác thực thông tin đăng nhập với mật khẩu mã hóa MD5
+     * Xác thực thông tin đăng nhập ưu tiên Bcrypt (password_verify), giữ tương thích tài khoản MD5 cũ
      */
     public function dangNhap(string $tenDn, string $matKhau): bool {
         $tenClean = trim($tenDn);
         $stored   = trim($this->matKhau);
-        $md5Pass  = md5($matKhau);
         $matchUser = (strcasecmp($this->tenDangNhap, $tenClean) === 0 || ($this->thuDienTu !== '' && strcasecmp($this->thuDienTu, $tenClean) === 0));
-        $matchPass = ($stored !== '') && (
-            strcasecmp($stored, $md5Pass) === 0 ||
-            strcasecmp($stored, md5($md5Pass)) === 0 ||
-            password_verify($matKhau, $stored)
-        );
+        $matchPass = false;
+        if ($stored !== '') {
+            if (password_verify($matKhau, $stored)) {
+                $matchPass = true;
+            } elseif (strlen($stored) === 32 && ctype_xdigit($stored) && hash_equals(strtolower($stored), md5($matKhau))) {
+                $matchPass = true;
+            }
+        }
 
         if ($matchUser && $matchPass) {
             $_SESSION['user_id']   = $this->maNguoiDung;

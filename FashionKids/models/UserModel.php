@@ -32,7 +32,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => 1,
             'ma_hang_thanh_vien' => null,
             'ten_dang_nhap'      => 'admin_fashion',
-            'mat_khau'           => 'e10adc3949ba59abbe56e057f20f883e',
+            'mat_khau'           => '$2y$10$OmH9GIF/auSE4iiqAOrxcuOKEuATqh7gM/laTtytfyp/mpgsZmxiy',
             'ho_va_ten'          => 'Hồ Gia Bảo',
             'thu_dien_tu'        => 'admin@fashionkids.vn',
             'so_dien_thoai'      => '0901234567',
@@ -47,7 +47,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => 2,
             'ma_hang_thanh_vien' => null,
             'ten_dang_nhap'      => 'staff_tuvan',
-            'mat_khau'           => 'e10adc3949ba59abbe56e057f20f883e',
+            'mat_khau'           => '$2y$10$OmH9GIF/auSE4iiqAOrxcuOKEuATqh7gM/laTtytfyp/mpgsZmxiy',
             'ho_va_ten'          => 'Lê Nguyễn Khánh Trình',
             'thu_dien_tu'        => 'staff@fashionkids.vn',
             'so_dien_thoai'      => '0907654321',
@@ -62,7 +62,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => 3,
             'ma_hang_thanh_vien' => 3,
             'ten_dang_nhap'      => 'me_be_sam',
-            'mat_khau'           => 'e10adc3949ba59abbe56e057f20f883e',
+            'mat_khau'           => '$2y$10$OmH9GIF/auSE4iiqAOrxcuOKEuATqh7gM/laTtytfyp/mpgsZmxiy',
             'ho_va_ten'          => 'Võ Thị Thanh Thảo',
             'thu_dien_tu'        => 'thanhthao@gmail.com',
             'so_dien_thoai'      => '0918889999',
@@ -77,7 +77,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => 4,
             'ma_hang_thanh_vien' => 4,
             'ten_dang_nhap'      => 'vip_kim_cuong',
-            'mat_khau'           => 'e10adc3949ba59abbe56e057f20f883e',
+            'mat_khau'           => '$2y$10$OmH9GIF/auSE4iiqAOrxcuOKEuATqh7gM/laTtytfyp/mpgsZmxiy',
             'ho_va_ten'          => 'Trần Lan Anh',
             'thu_dien_tu'        => 'kimcuong@fashionkids.vn',
             'so_dien_thoai'      => '0909888777',
@@ -92,7 +92,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => 5,
             'ma_hang_thanh_vien' => 1,
             'ten_dang_nhap'      => 'khach_dong',
-            'mat_khau'           => 'e10adc3949ba59abbe56e057f20f883e',
+            'mat_khau'           => '$2y$10$OmH9GIF/auSE4iiqAOrxcuOKEuATqh7gM/laTtytfyp/mpgsZmxiy',
             'ho_va_ten'          => 'Nguyễn Minh Khôi',
             'thu_dien_tu'        => 'khachmoi@fashionkids.vn',
             'so_dien_thoai'      => '0912333444',
@@ -147,15 +147,25 @@ class UserModel extends Model {
     }
 
     /**
-     * Đảm bảo các tài khoản mẫu mặc định luôn sẵn sàng trong bảng hgb_nguoi_dung (Mã hóa MD5).
-     * Đối chiếu không phân biệt hoa thường theo ten_dang_nhap / thu_dien_tu để không ghi đè tài khoản đăng ký mới.
+     * Chuẩn hóa mật khẩu sang Bcrypt; nếu đã là Bcrypt/Argon2 hợp lệ thì giữ nguyên.
+     */
+    private function hashPasswordBcrypt(string $plainOrHashed): string {
+        $info = password_get_info($plainOrHashed);
+        if (!empty($info['algo'])) {
+            return $plainOrHashed;
+        }
+        return password_hash($plainOrHashed, PASSWORD_BCRYPT);
+    }
+
+    /**
+     * Đảm bảo các tài khoản mẫu mặc định tồn tại trong hgb_nguoi_dung (dùng Bcrypt khi chèn mới).
+     * Không ghi đè mật khẩu Bcrypt hiện hữu hoặc mật khẩu vừa đổi bằng MD5.
      */
     public function ensureDemoAccountsInDb(): void {
         if (!$this->hasConnection()) {
             return;
         }
         try {
-            $defaultHash = md5('123456'); // Chuẩn mã hóa MD5: e10adc3949ba59abbe56e057f20f883e
             $validTiers = [];
             try {
                 $tierRows = $this->db->query("SELECT `ma_hang` FROM `hgb_hang_thanh_vien`")->fetchAll();
@@ -173,10 +183,9 @@ class UserModel extends Model {
                 LIMIT 1
             ");
             $checkIdStmt = $this->db->prepare("SELECT 1 FROM `hgb_nguoi_dung` WHERE `ma_nguoi_dung` = :id LIMIT 1");
-            $updStmt = $this->db->prepare("
+            $updMetaStmt = $this->db->prepare("
                 UPDATE `hgb_nguoi_dung`
                 SET `ho_va_ten` = :name,
-                    `mat_khau` = :pass,
                     `vai_tro` = :role,
                     `ma_hang_thanh_vien` = :tier,
                     `diem_tich_luy` = :pts,
@@ -196,6 +205,7 @@ class UserModel extends Model {
                     (:tier, :user, :pass, :name, :email, :phone, :addr, :pts, :role, 1)
             ");
 
+            $defaultBcrypt = null;
             foreach ($this->seedUsers as $su) {
                 $tierId = ($su['ma_hang_thanh_vien'] !== null && isset($validTiers[(int)$su['ma_hang_thanh_vien']]))
                     ? (int)$su['ma_hang_thanh_vien']
@@ -208,7 +218,6 @@ class UserModel extends Model {
                 $existing = $findStmt->fetch();
 
                 if ($existing) {
-                    $existingPass = (string)($existing['mat_khau'] ?? '');
                     $existingOtp  = (int)($existing['da_xac_thuc_otp'] ?? 0);
                     $existingName = (string)($existing['ho_va_ten'] ?? '');
                     $hasOutdatedLabel = (
@@ -218,10 +227,9 @@ class UserModel extends Model {
                         strpos($existingName, '(Khách Hạng Đồng)') !== false
                     );
 
-                    if (strcasecmp($existingPass, $defaultHash) !== 0 || $existingOtp !== 1 || $hasOutdatedLabel) {
-                        $updStmt->execute([
+                    if ($existingOtp !== 1 || $hasOutdatedLabel) {
+                        $updMetaStmt->execute([
                             ':name' => $su['ho_va_ten'],
-                            ':pass' => $defaultHash,
                             ':role' => $su['vai_tro'],
                             ':tier' => $tierId,
                             ':pts'  => $su['diem_tich_luy'],
@@ -231,13 +239,16 @@ class UserModel extends Model {
                     continue;
                 }
 
+                if ($defaultBcrypt === null) {
+                    $defaultBcrypt = password_hash('123456', PASSWORD_BCRYPT);
+                }
                 $checkIdStmt->execute([':id' => $su['ma_nguoi_dung']]);
                 $idTaken = (bool)$checkIdStmt->fetchColumn();
 
                 $params = [
                     ':tier'  => $tierId,
                     ':user'  => $su['ten_dang_nhap'],
-                    ':pass'  => $defaultHash,
+                    ':pass'  => $defaultBcrypt,
                     ':name'  => $su['ho_va_ten'],
                     ':email' => $su['thu_dien_tu'],
                     ':phone' => $su['so_dien_thoai'],
@@ -415,9 +426,7 @@ class UserModel extends Model {
             throw new DomainException('Địa chỉ Email này đã được tài khoản khác đăng ký!');
         }
 
-        $md5Password = (strlen($hashedPassword) === 32 && ctype_xdigit($hashedPassword))
-            ? strtolower($hashedPassword)
-            : md5($hashedPassword);
+        $bcryptHash = $this->hashPasswordBcrypt($hashedPassword);
 
         $phoneTrim  = trim($phone);
         $phoneParam = ($phoneTrim === '') ? null : $phoneTrim;
@@ -429,7 +438,7 @@ class UserModel extends Model {
                 $stmt = $this->db->prepare($sql);
                 $stmt->execute([
                     ':username' => $usernameClean,
-                    ':password' => $md5Password,
+                    ':password' => $bcryptHash,
                     ':fullname' => $fullnameClean,
                     ':email'    => $emailClean,
                     ':phone'    => $phoneParam,
@@ -478,7 +487,7 @@ class UserModel extends Model {
                     $ins->execute([
                         ':tier'     => $defaultTierId,
                         ':username' => $usernameClean,
-                        ':password' => $md5Password,
+                        ':password' => $bcryptHash,
                         ':fullname' => $fullnameClean,
                         ':email'    => $emailClean,
                         ':phone'    => $phoneParam,
@@ -492,12 +501,12 @@ class UserModel extends Model {
                     throw $insEx;
                 }
             } else {
-                // Đảm bảo mật khẩu trong CSDL lưu đúng chuỗi MD5 32 ký tự và đã xác thực OTP
+                // Đảm bảo mật khẩu trong CSDL lưu đúng Bcrypt và đã xác thực OTP
                 try {
-                    $upd = $this->db->prepare("UPDATE hgb_nguoi_dung SET mat_khau = :md5, da_xac_thuc_otp = 1 WHERE ma_nguoi_dung = :id");
-                    $upd->execute([':md5' => $md5Password, ':id' => $newId]);
+                    $upd = $this->db->prepare("UPDATE hgb_nguoi_dung SET mat_khau = :pwd, da_xac_thuc_otp = 1 WHERE ma_nguoi_dung = :id");
+                    $upd->execute([':pwd' => $bcryptHash, ':id' => $newId]);
                 } catch (PDOException $e) {
-                    error_log('[hgb] sync md5 after register: ' . $e->getMessage());
+                    error_log('[hgb] sync bcrypt after register: ' . $e->getMessage());
                 }
             }
         }
@@ -519,7 +528,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => $newId,
             'ma_hang_thanh_vien' => 1,
             'ten_dang_nhap'      => $usernameClean,
-            'mat_khau'           => $md5Password,
+            'mat_khau'           => $bcryptHash,
             'ho_va_ten'          => $fullnameClean,
             'thu_dien_tu'        => $emailClean,
             'so_dien_thoai'      => $phoneTrim,
@@ -556,8 +565,8 @@ class UserModel extends Model {
             throw new DomainException('Địa chỉ Email đã được đăng ký tài khoản.');
         }
 
-        $md5Hash = md5($password);
-        return $this->dangKyNguoiDung($username, $md5Hash, $fullname, $email, $phone, $address);
+        $bcryptHash = password_hash($password, PASSWORD_BCRYPT);
+        return $this->dangKyNguoiDung($username, $bcryptHash, $fullname, $email, $phone, $address);
     }
 
     /**
@@ -575,29 +584,27 @@ class UserModel extends Model {
     }
 
     /**
-     * Kiểm tra mật khẩu người dùng nhập với chuỗi lưu trữ (chuẩn MD5, tương thích ngược BCRYPT tự động nâng cấp sang MD5 khi đăng nhập đúng)
+     * Kiểm tra mật khẩu người dùng nhập: ưu tiên Bcrypt (password_verify), hỗ trợ tương thích ngược MD5 cũ để nâng cấp an toàn.
      */
     private function kiemTraMatKhauHopLe(string $plainPassword, string $storedHash): bool {
         $stored = trim($storedHash);
         if ($stored === '') {
             return false;
         }
-        $md5Pass = md5($plainPassword);
-        if (strcasecmp($stored, $md5Pass) === 0 || strcasecmp($stored, md5($md5Pass)) === 0) {
+        if (password_verify($plainPassword, $stored)) {
             return true;
         }
-        if (password_verify($plainPassword, $stored)) {
+        if (strlen($stored) === 32 && ctype_xdigit($stored) && hash_equals(strtolower($stored), md5($plainPassword))) {
             return true;
         }
         return false;
     }
 
     /**
-     * Đăng nhập bằng Tên đăng nhập hoặc Email (Chuẩn bảo mật MD5, không phân biệt hoa/thường tên đăng nhập & email).
+     * Đăng nhập bằng Tên đăng nhập hoặc Email (Bcrypt password_verify + tự nâng cấp hash MD5 cũ lên Bcrypt).
      */
     public function dangNhap(string $username, string $password): ?array {
         $tenClean = trim($username);
-        $md5Password = md5($password);
 
         if ($this->hasConnection()) {
             $user = null;
@@ -639,12 +646,14 @@ class UserModel extends Model {
             }
 
             if ($user) {
-                if ($this->kiemTraMatKhauHopLe($password, (string)($user['mat_khau'] ?? ''))) {
-                    // Tự động chuẩn hóa mật khẩu về MD5 32 ký tự trong CSDL nếu tài khoản cũ chưa ở dạng MD5
-                    if (strcasecmp((string)($user['mat_khau'] ?? ''), $md5Password) !== 0 && !empty($user['ma_nguoi_dung'])) {
+                $storedHash = (string)($user['mat_khau'] ?? '');
+                if ($this->kiemTraMatKhauHopLe($password, $storedHash)) {
+                    // Tự động nâng cấp tài khoản MD5 cũ (hoặc cost thấp) lên Bcrypt chuẩn SRS
+                    if ((password_get_info($storedHash)['algo'] === null || password_needs_rehash($storedHash, PASSWORD_BCRYPT)) && !empty($user['ma_nguoi_dung'])) {
                         try {
-                            $upd = $this->db->prepare('UPDATE hgb_nguoi_dung SET mat_khau = :md5 WHERE ma_nguoi_dung = :id');
-                            $upd->execute([':md5' => $md5Password, ':id' => (int)$user['ma_nguoi_dung']]);
+                            $newBcrypt = password_hash($password, PASSWORD_BCRYPT);
+                            $upd = $this->db->prepare('UPDATE hgb_nguoi_dung SET mat_khau = :pwd WHERE ma_nguoi_dung = :id');
+                            $upd->execute([':pwd' => $newBcrypt, ':id' => (int)$user['ma_nguoi_dung']]);
                         } catch (PDOException $e) {
                             // Bỏ qua nếu không thể cập nhật
                         }
@@ -1297,7 +1306,7 @@ class UserModel extends Model {
 
     public function datLaiMatKhauBangEmail(string $email, string $newPassword): bool {
         $emailClean = strtolower(trim($email));
-        $md5Pass    = md5($newPassword);
+        $bcryptPass = password_hash($newPassword, PASSWORD_BCRYPT);
         $updated    = false;
 
         if ($this->hasConnection()) {
@@ -1308,7 +1317,7 @@ class UserModel extends Model {
                     WHERE LOWER(`thu_dien_tu`) = LOWER(:email)
                 ");
                 $stmt->execute([
-                    ':pass'  => $md5Pass,
+                    ':pass'  => $bcryptPass,
                     ':email' => $emailClean,
                 ]);
                 $updated = ($stmt->rowCount() > 0);
@@ -1324,7 +1333,7 @@ class UserModel extends Model {
         if (!empty($_SESSION['hgb_registered_users']) && is_array($_SESSION['hgb_registered_users'])) {
             foreach ($_SESSION['hgb_registered_users'] as $sid => $su) {
                 if (strcasecmp((string)($su['thu_dien_tu'] ?? ''), $emailClean) === 0) {
-                    $_SESSION['hgb_registered_users'][$sid]['mat_khau'] = $md5Pass;
+                    $_SESSION['hgb_registered_users'][$sid]['mat_khau'] = $bcryptPass;
                     $updated = true;
                 }
             }
@@ -1550,7 +1559,7 @@ class UserModel extends Model {
                         ':fname' => mb_substr($fullname, 0, 100, 'UTF-8'),
                         ':phone' => $phone,
                         ':addr'  => mb_substr($address, 0, 255, 'UTF-8'),
-                        ':pass'  => md5($password),
+                        ':pass'  => password_hash($password, PASSWORD_BCRYPT),
                         ':gid'   => $googleId,
                         ':av'    => $avatar,
                         ':id'    => $existId,
@@ -1604,9 +1613,9 @@ class UserModel extends Model {
                 }
             } catch (PDOException $te) {}
 
-            $finalPassMd5 = ($password !== '')
-                ? md5($password)
-                : md5('fk_google_' . $googleId . '_' . bin2hex(random_bytes(8)));
+            $finalPassBcrypt = ($password !== '')
+                ? password_hash($password, PASSWORD_BCRYPT)
+                : password_hash('fk_google_' . $googleId . '_' . bin2hex(random_bytes(8)), PASSWORD_BCRYPT);
 
             $ins = $this->db->prepare("
                 INSERT INTO `hgb_nguoi_dung`
@@ -1619,7 +1628,7 @@ class UserModel extends Model {
             $ins->execute([
                 ':tier'  => $defaultTierId,
                 ':uname' => $username,
-                ':pass'  => $finalPassMd5,
+                ':pass'  => $finalPassBcrypt,
                 ':fname' => mb_substr($fullname, 0, 100, 'UTF-8'),
                 ':email' => $email,
                 ':phone' => $phone,
@@ -1654,7 +1663,7 @@ class UserModel extends Model {
             'ma_nguoi_dung'      => $targetId,
             'ma_hang_thanh_vien' => (int)($existing['ma_hang_thanh_vien'] ?? 1),
             'ten_dang_nhap'      => $username,
-            'mat_khau'           => $password !== '' ? md5($password) : md5('fk_google_' . $googleId),
+            'mat_khau'           => $password !== '' ? password_hash($password, PASSWORD_BCRYPT) : password_hash('fk_google_' . $googleId, PASSWORD_BCRYPT),
             'ho_va_ten'          => $fullname,
             'thu_dien_tu'        => $email,
             'so_dien_thoai'      => $phone,
@@ -1735,7 +1744,7 @@ class UserModel extends Model {
                 }
             } catch (PDOException $te) {}
 
-            $randomMd5 = md5('fk_google_' . $googleId . '_' . bin2hex(random_bytes(8)));
+            $randomBcrypt = password_hash('fk_google_' . $googleId . '_' . bin2hex(random_bytes(8)), PASSWORD_BCRYPT);
             $ins = $this->db->prepare("
                 INSERT INTO `hgb_nguoi_dung`
                     (`ma_hang_thanh_vien`, `ten_dang_nhap`, `mat_khau`, `ho_va_ten`, `thu_dien_tu`,
@@ -1747,7 +1756,7 @@ class UserModel extends Model {
             $ins->execute([
                 ':tier'  => $defaultTierId,
                 ':uname' => $username,
-                ':pass'  => $randomMd5,
+                ':pass'  => $randomBcrypt,
                 ':fname' => mb_substr($fullName, 0, 100, 'UTF-8'),
                 ':email' => $email,
                 ':gid'   => $googleId,

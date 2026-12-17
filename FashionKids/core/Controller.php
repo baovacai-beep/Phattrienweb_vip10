@@ -121,6 +121,37 @@ abstract class Controller {
     }
 
     /**
+     * Xác thực CSRF token phía máy chủ cho các endpoint thay đổi dữ liệu (POST).
+     * Chấp nhận header X-CSRF-Token (AJAX) hoặc trường csrf_token (form/POST/JSON).
+     */
+    protected function requireCsrf(bool $json = true, ?array $jsonBody = null): void {
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? ($jsonBody['csrf_token'] ?? ''));
+        $real = $_SESSION['fk_csrf_token'] ?? '';
+        $valid = is_string($sent) && $real !== '' && hash_equals($real, $sent);
+        if ($valid) {
+            return;
+        }
+        if ($json) {
+            $this->jsonResponse([
+                'status'  => 'error',
+                'code'    => 403,
+                'data'    => null,
+                'message' => 'Phiên làm việc hoặc mã bảo mật CSRF không hợp lệ (HTTP 403). Vui lòng tải lại trang!',
+            ], 403);
+        }
+        if (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo '403 Forbidden: Invalid CSRF token.';
+        exit;
+    }
+
+    /**
      * Điều hướng trang (Redirect)
      */
     protected function redirect(string $url): void {

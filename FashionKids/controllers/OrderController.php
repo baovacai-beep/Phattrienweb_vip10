@@ -165,6 +165,7 @@ class OrderController extends Controller {
         }
 
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $cartKey = trim((string)($data['cart_key'] ?? ''));
         $qty     = (int)($data['quantity'] ?? 0);
 
@@ -224,6 +225,7 @@ class OrderController extends Controller {
         }
 
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $cartKey = trim((string)($data['cart_key'] ?? ''));
 
         if ($cartKey !== '' && isset($_SESSION['cart'][$cartKey])) {
@@ -249,6 +251,7 @@ class OrderController extends Controller {
             header("Location: " . APP_BASE_URL . "/index.php");
             exit;
         }
+        $this->requireCsrf(false);
 
         if (Rbac::isGuest()) {
             $redirectUrl = APP_BASE_URL . '/views/pages/login-register.php?redirect=' . urlencode(APP_BASE_URL . '/views/pages/checkout.php') . '&error=' . urlencode('Vui lòng đăng nhập tài khoản thành viên để hoàn tất đặt hàng và tích điểm VIP (Giỏ hàng của bạn vẫn được giữ nguyên).');
@@ -396,6 +399,7 @@ class OrderController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         // Checkout Gate: Khách vãng lai -> 401 giữ nguyên $_SESSION['cart']
         if (Rbac::isGuest()) {
@@ -409,6 +413,7 @@ class OrderController extends Controller {
         }
 
         $data  = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $items = $this->resolveCheckoutItems($data);
 
         if (empty($items)) {
@@ -548,6 +553,22 @@ class OrderController extends Controller {
             ], 404);
         }
 
+        $currentUid = Rbac::currentUserId();
+        $isOwner    = ($currentUid !== null && (int)($order['ma_nguoi_dung'] ?? 0) === $currentUid);
+        $isStaffAdm = Rbac::isStaffOrAdmin();
+        $isRecentGuestOrder = ((int)($_SESSION['recent_order']['order_id'] ?? 0) === (int)$order['ma_don_hang']);
+        $canViewFullPii     = ($isOwner || $isStaffAdm || $isRecentGuestOrder);
+
+        // Chống IDOR: không cho phép Guest/User khác liệt kê dữ liệu đơn hàng theo ?order_id=...
+        if ($orderId > 0 && !$canViewFullPii) {
+            $this->jsonResponse([
+                'status'  => 'error',
+                'code'    => 403,
+                'data'    => null,
+                'message' => 'Bạn không có quyền truy cập thông tin đơn hàng này (IDOR Blocked).'
+            ], 403);
+        }
+
         $checkResult = null;
         if (
             strtolower((string)($order['phuong_thuc_thanh_toan'] ?? 'cod')) === 'vietqr'
@@ -556,8 +577,8 @@ class OrderController extends Controller {
         ) {
             $checkResult = $this->orderModel->checkAndReconcileVietQr(
                 (int)$order['ma_don_hang'],
-                (int)(Rbac::currentUserId() ?? 0),
-                Rbac::isStaffOrAdmin(),
+                (int)($currentUid ?? 0),
+                $isStaffAdm,
                 false,
                 null,
                 true
@@ -565,6 +586,13 @@ class OrderController extends Controller {
             if (!empty($checkResult['order'])) {
                 $order = $checkResult['order'];
             }
+        }
+
+        if (!$canViewFullPii) {
+            $order['ten_nguoi_nhan']     = '*** (Ẩn để bảo vệ riêng tư)';
+            $order['so_dien_thoai_nhan'] = isset($order['so_dien_thoai_nhan']) ? ('******' . substr((string)$order['so_dien_thoai_nhan'], -4)) : '';
+            $order['dia_chi_giao_hang']  = '***';
+            $order['phuong_xa']          = '';
         }
 
         $payload = $this->buildTrackOrderPayload($order, $checkResult);
@@ -639,8 +667,8 @@ class OrderController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
         }
-
         $data      = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $orderId   = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? 0);
         $newMethod = strtolower(trim((string)($data['payment_method'] ?? $data['phuong_thuc_thanh_toan'] ?? '')));
         $userId    = (int)(Rbac::currentUserId() ?? 0);
@@ -720,6 +748,7 @@ class OrderController extends Controller {
         }
 
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $orderId = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? 0);
         $userId  = (int)(Rbac::currentUserId() ?? 0);
 
@@ -753,6 +782,7 @@ class OrderController extends Controller {
         }
 
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $orderId = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? 0);
         $userId  = (int)(Rbac::currentUserId() ?? 0);
 
@@ -815,6 +845,7 @@ class OrderController extends Controller {
         }
 
         $data      = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $productId = (int)($data['product_id'] ?? 0);
         $rating    = (int)($data['rating_score'] ?? 5);
         $content   = trim((string)($data['review_content'] ?? ''));
@@ -917,6 +948,7 @@ class OrderController extends Controller {
         }
 
         $data      = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $orderId   = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? 0);
         $newStatus = trim((string)($data['new_status'] ?? $data['trang_thai_moi'] ?? $data['status'] ?? ''));
         $staffId   = (int)(Rbac::currentUserId() ?? ($_SESSION['user']['ma_nguoi_dung'] ?? 2));
@@ -997,6 +1029,7 @@ class OrderController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $userId      = (int)(Rbac::currentUserId() ?? 0);
         $orderId     = (int)($_POST['order_id'] ?? $_POST['ma_don_hang'] ?? 0);
@@ -1222,8 +1255,8 @@ class OrderController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
         }
-
         $data      = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $returnId  = (int)($data['return_id'] ?? $data['ma_hoan_hang'] ?? 0);
         $newStatus = trim((string)($data['new_status'] ?? $data['trang_thai_moi'] ?? ''));
         $note      = trim((string)($data['note'] ?? $data['ghi_chu_xu_ly'] ?? ''));
@@ -1304,6 +1337,7 @@ class OrderController extends Controller {
             $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
         }
         $data = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $code = strtoupper(trim((string)($data['voucher_code'] ?? $data['code'] ?? '')));
 
         if (isset($data['province']) || isset($data['district']) || isset($data['ward'])) {
@@ -1353,6 +1387,10 @@ class OrderController extends Controller {
         if (ob_get_level() > 0) {
             ob_clean();
         }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->jsonResponse(['status' => 'error', 'code' => 405, 'data' => null, 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         unset($_SESSION['checkout_voucher_code']);
         $summary = $this->buildLiveCartSummary();
         $this->jsonResponse([
@@ -1394,7 +1432,7 @@ class OrderController extends Controller {
         }
         $secret = trim((string)($_SERVER['HTTP_X_WEBHOOK_SECRET'] ?? $_GET['secret'] ?? ''));
         $expected = defined('SHIPPING_WEBHOOK_SECRET') ? (string)SHIPPING_WEBHOOK_SECRET : '';
-        if ($expected !== '' && !hash_equals($expected, $secret)) {
+        if ($expected === '' || !hash_equals($expected, $secret)) {
             $this->jsonResponse(['error' => 1, 'message' => 'Invalid Webhook Secret'], 401);
         }
 

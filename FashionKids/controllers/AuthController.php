@@ -120,6 +120,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ'], 405);
         }
+        $this->requireCsrf(true);
 
         $tsCheck = TurnstileService::verifyToken($_POST['cf-turnstile-response'] ?? $_POST['turnstile_token'] ?? null);
         if (empty($tsCheck['success'])) {
@@ -152,9 +153,6 @@ class AuthController extends Controller {
         } catch (Exception $e) {
             error_log('[hgb] ajaxSendOtp check: ' . $e->getMessage());
         }
-
-        // Đặt lại bộ đếm khóa tạm thời khi người dùng bắt đầu quy trình xác thực đăng ký mới
-        unset($_SESSION['hgb_login_fails'], $_SESSION['hgb_login_lock_until']);
 
         // 1. Tạo OTP 6 số lưu Session
         $otp = $this->userModel->taoMaOtp($email);
@@ -200,6 +198,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ'], 405);
         }
+        $this->requireCsrf(true);
 
         $email = filter_var(strtolower(trim((string)($_POST['email'] ?? ''))), FILTER_VALIDATE_EMAIL);
         $otp   = trim($_POST['otp'] ?? '');
@@ -211,7 +210,6 @@ class AuthController extends Controller {
         $check = $this->userModel->xacThucOtp($email, $otp);
 
         if ($check['valid']) {
-            unset($_SESSION['hgb_login_fails'], $_SESSION['hgb_login_lock_until']);
             $this->jsonResponse(['status' => 'success', 'message' => $check['message']], 200);
         } else {
             $this->jsonResponse(['status' => 'error', 'message' => $check['message']], 400);
@@ -231,6 +229,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ'], 405);
         }
+        $this->requireCsrf(true);
 
         $username = trim($_POST['username'] ?? $_POST['ten_dang_nhap'] ?? '');
         $password = (string)($_POST['password'] ?? $_POST['mat_khau'] ?? '');
@@ -264,15 +263,13 @@ class AuthController extends Controller {
         }
 
         try {
-            // Mã hóa mật khẩu chuẩn MD5 (32 ký tự hex) đồng bộ với CSDL hgb_nguoi_dung
-            $hashedPassword = md5($password);
+            // Mã hóa mật khẩu chuẩn Bcrypt (password_hash) theo NFR-04
+            $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
             $newUserId = $this->userModel->dangKyNguoiDung($username, $hashedPassword, $fullname, $email, $phone, $address);
 
             unset(
                 $_SESSION['hgb_email_verified'],
-                $_SESSION['hgb_otp_verified_email'],
-                $_SESSION['hgb_login_fails'],
-                $_SESSION['hgb_login_lock_until']
+                $_SESSION['hgb_otp_verified_email']
             );
 
             $this->jsonResponse([
@@ -302,6 +299,43 @@ class AuthController extends Controller {
     // Đăng nhập / Đăng xuất / Chuyển nhanh vai trò mẫu (RBAC Demo Switcher)
     // ------------------------------------------------------------------------
 
+    private function getLoginRateLimitPath(string $key): string {
+        $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'fk_login_rl';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0750, true);
+        }
+        return $dir . DIRECTORY_SEPARATOR . hash('sha256', $key) . '.json';
+    }
+
+    private function readLoginRateLimit(string $key): array {
+        $path = $this->getLoginRateLimitPath($key);
+        if (!is_file($path)) {
+            return ['fails' => 0, 'lock_until' => 0];
+        }
+        $raw = @file_get_contents($path);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            return ['fails' => 0, 'lock_until' => 0];
+        }
+        $lockUntil = (int)($data['lock_until'] ?? 0);
+        if ($lockUntil > 0 && $lockUntil <= time()) {
+            @unlink($path);
+            return ['fails' => 0, 'lock_until' => 0];
+        }
+        return ['fails' => (int)($data['fails'] ?? 0), 'lock_until' => $lockUntil];
+    }
+
+    private function writeLoginRateLimit(string $key, int $fails, int $lockUntil): void {
+        $path = $this->getLoginRateLimitPath($key);
+        @file_put_contents($path, json_encode(['fails' => $fails, 'lock_until' => $lockUntil]), LOCK_EX);
+    }
+
+    private function clearLoginRateLimit(string $username, string $ip): void {
+        @unlink($this->getLoginRateLimitPath('user|' . strtolower($username) . '|' . $ip));
+        @unlink($this->getLoginRateLimitPath('ip|' . $ip));
+        unset($_SESSION['hgb_login_fails'], $_SESSION['hgb_login_lock_until']);
+    }
+
     public function login(): void {
         if (ob_get_level() > 0 && $this->laAjax()) {
             ob_clean();
@@ -315,6 +349,7 @@ class AuthController extends Controller {
             $this->index();
             return;
         }
+        $this->requireCsrf($ajax);
 
         $username = trim($_POST['ten_dang_nhap'] ?? $_POST['username'] ?? '');
         $password = (string)($_POST['mat_khau'] ?? $_POST['password'] ?? '');
@@ -327,10 +362,18 @@ class AuthController extends Controller {
             $this->traLoiDangNhap($ajax, false, (string)$tsCheck['message'], 422);
         }
 
-        $khoaDen = (int)($_SESSION['hgb_login_lock_until'] ?? 0);
+        $clientIp   = Rbac::normalizeIp($_SERVER['REMOTE_ADDR'] ?? null);
+        $userIpKey  = 'user|' . strtolower($username) . '|' . $clientIp;
+        $ipOnlyKey  = 'ip|' . $clientIp;
+        $rlUser     = $this->readLoginRateLimit($userIpKey);
+        $rlIp       = $this->readLoginRateLimit($ipOnlyKey);
+        $lockSeconds = defined('LOGIN_LOCK_SECONDS') ? (int)LOGIN_LOCK_SECONDS : 900;
+        $maxFails    = defined('LOGIN_MAX_FAILS') ? (int)LOGIN_MAX_FAILS : 5;
+
+        $khoaDen = max((int)($_SESSION['hgb_login_lock_until'] ?? 0), $rlUser['lock_until'], $rlIp['lock_until']);
         if ($khoaDen > time()) {
             $this->traLoiDangNhap($ajax, false, 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ' . ($khoaDen - time()) . ' giây.', 429);
-        } elseif ($khoaDen > 0) {
+        } elseif (!empty($_SESSION['hgb_login_lock_until'])) {
             unset($_SESSION['hgb_login_fails'], $_SESSION['hgb_login_lock_until']);
         }
 
@@ -341,12 +384,26 @@ class AuthController extends Controller {
         }
 
         if (!$user) {
-            $_SESSION['hgb_login_fails'] = (int)($_SESSION['hgb_login_fails'] ?? 0) + 1;
-            if ($_SESSION['hgb_login_fails'] >= LOGIN_MAX_FAILS) {
-                $_SESSION['hgb_login_lock_until'] = time() + LOGIN_LOCK_SECONDS;
+            $sessFails = (int)($_SESSION['hgb_login_fails'] ?? 0) + 1;
+            $userFails = $rlUser['fails'] + 1;
+            $ipFails   = $rlIp['fails'] + 1;
+            $_SESSION['hgb_login_fails'] = $sessFails;
+
+            $ipMaxLimit = $maxFails * 3;
+            if ($sessFails >= $maxFails || $userFails >= $maxFails || $ipFails >= $ipMaxLimit) {
+                $until = time() + $lockSeconds;
+                $_SESSION['hgb_login_lock_until'] = $until;
                 $_SESSION['hgb_login_fails']      = 0;
-                $this->traLoiDangNhap($ajax, false, 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ' . LOGIN_LOCK_SECONDS . ' giây.', 429);
+                $this->writeLoginRateLimit($userIpKey, 0, $until);
+                if ($ipFails >= $ipMaxLimit) {
+                    $this->writeLoginRateLimit($ipOnlyKey, 0, $until);
+                } else {
+                    $this->writeLoginRateLimit($ipOnlyKey, $ipFails, 0);
+                }
+                $this->traLoiDangNhap($ajax, false, 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ' . $lockSeconds . ' giây.', 429);
             }
+            $this->writeLoginRateLimit($userIpKey, $userFails, 0);
+            $this->writeLoginRateLimit($ipOnlyKey, $ipFails, 0);
             $this->traLoiDangNhap($ajax, false, 'Tên đăng nhập hoặc mật khẩu không chính xác.', 401);
         }
 
@@ -354,8 +411,8 @@ class AuthController extends Controller {
             $this->traLoiDangNhap($ajax, false, 'Tài khoản này hiện đang bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.', 403);
         }
 
-        // Đăng nhập đúng -> xóa ngay bộ đếm khóa tạm thời
-        unset($_SESSION['hgb_login_fails'], $_SESSION['hgb_login_lock_until']);
+        // Đăng nhập đúng -> xóa bộ đếm khóa tạm thời ở cả Session và Server-side store
+        $this->clearLoginRateLimit($username, $clientIp);
 
         $this->thietLapPhienDangNhap($user);
 
@@ -405,6 +462,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ.'], 405);
         }
+        $this->requireCsrf(true);
 
         $userId      = (int)($_SESSION['user']['ma_nguoi_dung'] ?? $_SESSION['user_id'] ?? 0);
         $currentRole = (string)($_SESSION['user']['vai_tro'] ?? Rbac::currentRole());
@@ -605,6 +663,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $tsCheck = TurnstileService::verifyToken($_POST['cf-turnstile-response'] ?? $_POST['turnstile_token'] ?? null);
         if (empty($tsCheck['success'])) {
@@ -665,6 +724,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $email = filter_var(strtolower(trim((string)($_POST['email'] ?? ''))), FILTER_VALIDATE_EMAIL);
         $otp   = trim((string)($_POST['otp'] ?? ''));
@@ -687,6 +747,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $email   = filter_var(strtolower(trim((string)($_POST['email'] ?? ''))), FILTER_VALIDATE_EMAIL);
         $newPass = (string)($_POST['new_password'] ?? '');
@@ -827,6 +888,7 @@ class AuthController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $pending = $_SESSION['hgb_pending_google_oauth'] ?? null;
         if (!is_array($pending) || empty($pending['google_id']) || (time() - (int)($pending['created_at'] ?? 0)) > 1800) {

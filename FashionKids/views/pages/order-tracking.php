@@ -15,9 +15,20 @@ if (!isset($trackedOrder)) {
 $reqOrderId = isset($_GET['order_id']) ? (int)$_GET['order_id'] : (isset($_GET['id']) ? (int)$_GET['id'] : 0);
 $reqCode    = trim((string)($_GET['code'] ?? ''));
 
+$trackingAccessDenied = false;
 if (!$trackedOrder) {
     if ($reqOrderId > 0) {
-        $trackedOrder = $trackOrderModel->getOrderById($reqOrderId);
+        $candOrder = $trackOrderModel->getOrderById($reqOrderId);
+        if (is_array($candOrder)) {
+            $candOwnerId = (int)($candOrder['ma_nguoi_dung'] ?? 0);
+            $isCandOwner = ($currentUid !== null && $candOwnerId === $currentUid);
+            $isCandGuestRecent = (!empty($_SESSION['recent_order']['order_id']) && (int)$_SESSION['recent_order']['order_id'] === (int)($candOrder['ma_don_hang'] ?? 0));
+            if ($isStaffOrAdmin || $isCandOwner || $isCandGuestRecent) {
+                $trackedOrder = $candOrder;
+            } else {
+                $trackingAccessDenied = true;
+            }
+        }
     } elseif ($reqCode !== '') {
         $trackedOrder = $trackOrderModel->findOrderForTracking($reqCode);
     } elseif (!empty($_SESSION['recent_order']['order_id'])) {
@@ -82,12 +93,17 @@ $deadlineLabel    = $deadlineTs > 0 ? date('d/m/Y H:i', $deadlineTs) : '--:--';
 $createdLabel     = ($hasOrder && !empty($trackedOrder['ngay_dat_hang'])) ? date('d/m/Y H:i', $createdTs) : '--:--';
 $updatedLabel     = ($hasOrder && !empty($trackedOrder['ngay_cap_nhat'])) ? date('d/m/Y H:i', strtotime($trackedOrder['ngay_cap_nhat'])) : $createdLabel;
 $trackedItems     = $hasOrder && !empty($trackedOrder['items']) ? $trackedOrder['items'] : [];
-$fullAddress      = $hasOrder ? trim(implode(', ', array_filter([
+$isRecentGuestOrder = ($hasOrder && !empty($_SESSION['recent_order']['order_id']) && (int)$_SESSION['recent_order']['order_id'] === $orderId);
+$canViewFullPii     = ($hasOrder && ($isOwner || $isStaffOrAdmin || $isRecentGuestOrder));
+$fullAddress      = ($hasOrder && $canViewFullPii) ? trim(implode(', ', array_filter([
     $trackedOrder['dia_chi_giao_hang'] ?? '',
     $trackedOrder['phuong_xa'] ?? '',
     $trackedOrder['quan_huyen'] ?? '',
     $trackedOrder['tinh_thanh_pho'] ?? '',
-]))) : '';
+]))) : ($hasOrder ? trim(implode(', ', array_filter([
+    $trackedOrder['quan_huyen'] ?? '',
+    $trackedOrder['tinh_thanh_pho'] ?? '',
+]))) : '');
 $firstPendingReviewItem = null;
 foreach ($trackedItems as $ti) {
     if (empty($ti['da_danh_gia'])) {
@@ -215,9 +231,13 @@ foreach ($trackedItems as $ti) {
                         <?= $hasOrder ? ('#' . htmlspecialchars($orderCode)) : '' ?>
                     </h4>
                     <div class="small text-muted-custom mt-1" id="lnkt_receiverMeta">
-                        <?php if ($hasOrder): ?>
+                        <?php if ($hasOrder && $canViewFullPii): ?>
                             Người nhận: <strong><?= htmlspecialchars((string)$trackedOrder['ten_nguoi_nhan']) ?></strong>
                             (<?= htmlspecialchars((string)$trackedOrder['so_dien_thoai_nhan']) ?>) • <?= htmlspecialchars($fullAddress) ?>
+                        <?php elseif ($hasOrder): ?>
+                            <?php $rawPh = (string)($trackedOrder['so_dien_thoai_nhan'] ?? ''); $maskedPh = $rawPh !== '' ? ('***' . substr($rawPh, -3)) : '***'; ?>
+                            Người nhận: <strong>Khách hàng FashionKids</strong>
+                            (<?= htmlspecialchars($maskedPh) ?>) • <?= htmlspecialchars($fullAddress ?: 'Đã ẩn địa chỉ chi tiết — đăng nhập chủ đơn để xem') ?>
                         <?php endif; ?>
                     </div>
                     <div class="small text-muted-custom mt-1" id="lnkt_createdTimeMeta">

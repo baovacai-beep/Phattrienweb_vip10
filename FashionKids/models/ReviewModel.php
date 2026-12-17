@@ -81,7 +81,7 @@ class ReviewModel extends Model {
                 return true;
             }
         }
-        return true;
+        return false;
     }
 
     /**
@@ -153,7 +153,7 @@ class ReviewModel extends Model {
                 return (float)($row['diem_sao'] ?? 0.0);
             } catch (PDOException $e) {
                 try {
-                    $fb = $this->db->prepare("SELECT COALESCE(ROUND(AVG(so_sao), 1), 0.0) AS diem_sao FROM tgb_danh_gia_san_pham WHERE ma_san_pham = :sp");
+                    $fb = $this->db->prepare("SELECT COALESCE(ROUND(AVG(so_sao_danh_gia), 1), 0.0) AS diem_sao FROM tgb_danh_gia_san_pham WHERE ma_san_pham = :sp");
                     $fb->execute([':sp' => $maSanPham]);
                     $val = $fb->fetchColumn();
                     $fb->closeCursor();

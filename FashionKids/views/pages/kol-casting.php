@@ -364,7 +364,7 @@ $lnkt_kol_stars = [
                         <!-- 6. CHECKBOX XÁC NHẬN CAM KẾT TỪ NGƯỜI GIÁM HỘ HỢP PHÁP -->
                         <div class="form-group p-3 rounded bg-milk-cream border mb-4">
                             <div class="custom-control custom-checkbox">
-                                <input type="checkbox" class="custom-control-input" id="lnkt_guardianConsentCheck" checked required>
+                                <input type="checkbox" class="custom-control-input" id="lnkt_guardianConsentCheck" name="guardian_consent" value="1" checked required>
                                 <label class="custom-control-label small font-weight-bold text-slate" for="lnkt_guardianConsentCheck">
                                     Tôi xác nhận là <strong>người giám hộ hợp pháp</strong> của bé và đồng ý cho phép FashionKids sử dụng hình ảnh đính kèm để xét duyệt Casting &amp; truyền thông chiến dịch Mùa Hè 2026. (<span class="text-danger">*</span>)
                                 </label>

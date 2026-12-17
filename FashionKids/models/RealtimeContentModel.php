@@ -1899,6 +1899,89 @@ class RealtimeContentModel extends BaseModel {
     }
 
     /**
+     * Danh sách KOL Nhí công khai (AUD-04):
+     * Chỉ trả về hồ sơ đã duyệt chính thức (trung_tuyen) và loại bỏ hoàn toàn PII (SĐT, email, ngày sinh, tên người giám hộ, ma_nguoi_dung).
+     */
+    public function getPublicApprovedKols(): array {
+        $defaults = $this->getDefaultKolCandidates();
+        $approved = [];
+
+        if ($this->hasConnection()) {
+            try {
+                $rows = $this->db->query("
+                    SELECT `ma_ho_so`, `ho_ten_be`, `ngay_sinh_be`, `gioi_tinh_be`, `chieu_cao_be`, `can_nang_be`, `danh_sach_anh`, `nang_khieu_kinh_nghiem`, `trang_thai_duyet`
+                    FROM `lnkt_dang_ky_kol_nhi`
+                    WHERE `trang_thai_duyet` = 'trung_tuyen'
+                    ORDER BY `ma_ho_so` DESC
+                ")->fetchAll();
+                foreach ($rows as $r) {
+                    $id = (int)$r['ma_ho_so'];
+                    $years = 3;
+                    if (!empty($r['ngay_sinh_be'])) {
+                        $ts = strtotime((string)$r['ngay_sinh_be']);
+                        if ($ts !== false) {
+                            $years = max(1, (int)date('Y') - (int)date('Y', $ts));
+                        }
+                    }
+                    $ageGroup = ($years <= 2) ? '1_2' : (($years >= 5) ? '5_6' : '3_4');
+                    $gender = (string)($r['gioi_tinh_be'] ?? 'be_gai');
+                    $resolvedPhotos = $this->resolveKolImages($r['danh_sach_anh'] ?? null, $id, $gender, $defaults);
+
+                    $approved[$id] = [
+                        'id'               => $id,
+                        'code'             => 'KOL-2026-' . str_pad((string)$id, 2, '0', STR_PAD_LEFT),
+                        'baby_name'        => (string)$r['ho_ten_be'],
+                        'age_label'        => $years . ' tuổi',
+                        'age_group'        => $ageGroup,
+                        'gender'           => $gender,
+                        'height_cm'        => (float)$r['chieu_cao_be'],
+                        'weight_kg'        => (float)$r['can_nang_be'],
+                        'talent'           => ($r['nang_khieu_kinh_nghiem'] ?? '') !== '' ? (string)$r['nang_khieu_kinh_nghiem'] : 'Tự tin tạo dáng trước ống kính',
+                        'image'            => $resolvedPhotos[0],
+                        'photos'           => $resolvedPhotos,
+                        'status'           => 'trung_tuyen',
+                        'consent_verified' => true,
+                    ];
+                }
+            } catch (PDOException $e) {
+                error_log('[lnkt] getPublicApprovedKols: ' . $e->getMessage());
+            }
+        } else {
+            foreach ($defaults as $defId => $defItem) {
+                if (($defItem['status'] ?? '') !== 'trung_tuyen') {
+                    continue;
+                }
+                $photos = array_map([$this, 'versionedLocalUrl'], $defItem['photos'] ?? []);
+                $approved[$defId] = [
+                    'id'               => (int)$defId,
+                    'code'             => (string)($defItem['code'] ?? ('KOL-2026-' . str_pad((string)$defId, 2, '0', STR_PAD_LEFT))),
+                    'baby_name'        => (string)($defItem['baby_name'] ?? ''),
+                    'age_label'        => (string)($defItem['age_label'] ?? '3 tuổi'),
+                    'age_group'        => (string)($defItem['age_group'] ?? '3_4'),
+                    'gender'           => (string)($defItem['gender'] ?? 'be_gai'),
+                    'height_cm'        => (float)($defItem['height_cm'] ?? 95),
+                    'weight_kg'        => (float)($defItem['weight_kg'] ?? 14),
+                    'talent'           => (string)($defItem['talent'] ?? ''),
+                    'image'            => $this->versionedLocalUrl($defItem['image'] ?? ($photos[0] ?? '')),
+                    'photos'           => $photos,
+                    'status'           => 'trung_tuyen',
+                    'consent_verified' => true,
+                ];
+            }
+        }
+
+        if (!empty($_SESSION['fk_kol_status_overrides'])) {
+            foreach ($_SESSION['fk_kol_status_overrides'] as $id => $st) {
+                if ($st !== 'trung_tuyen' && isset($approved[$id])) {
+                    unset($approved[$id]);
+                }
+            }
+        }
+
+        return array_values($approved);
+    }
+
+    /**
      * Lấy danh sách hồ sơ KOL Nhí do chính khách hàng đang đăng nhập đã nộp
      */
     public function getKolApplicationsByUser(int $userId): array {
@@ -1992,6 +2075,11 @@ class RealtimeContentModel extends BaseModel {
      * Nộp hồ sơ ứng tuyển KOL Nhí mới từ trang kol-casting.php
      */
     public function submitKolApplication(array $data): array {
+        $consentRaw = $data['guardian_consent'] ?? null;
+        $consentOk  = ($consentRaw === true || $consentRaw === 1 || in_array(strtolower(trim((string)$consentRaw)), ['1', 'true', 'on', 'yes'], true));
+        if (!$consentOk) {
+            throw new InvalidArgumentException('Phụ huynh / Người giám hộ bắt buộc xác nhận đồng ý quy chế casting và công khai hình ảnh đại sứ!');
+        }
         $babyName     = trim((string)($data['baby_name'] ?? ''));
         if ($babyName === '') {
             $babyName = 'Bé Ứng Tuyển Mới';
