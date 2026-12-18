@@ -6,38 +6,17 @@ require_once __DIR__ . "/../../models/RealtimeContentModel.php";
 require_once __DIR__ . "/../partials/editorial-carousel.php";
 
 $rtModel = new RealtimeContentModel();
-$allApplications = $rtModel->getKolApplications();
+// AUD-04: Chỉ hiển thị công khai hồ sơ đã trúng tuyển (trung_tuyen) và loại bỏ hoàn toàn PII
+$kolStars = $rtModel->getPublicApprovedKols();
 
-// Chỉ hiển thị công khai các hồ sơ không bị từ chối
-$kolStars = array_values(array_filter($allApplications, static function ($item) {
-    return ($item['status'] ?? 'cho_duyet') !== 'tu_choi';
-}));
-
-// Sắp xếp ưu tiên Đại sứ Trúng tuyển -> Mời phỏng vấn -> Hồ sơ nổi bật
-$statusPriority = [
-    'trung_tuyen'   => 1,
-    'moi_phong_van' => 2,
-    'cho_duyet'     => 3,
-];
-usort($kolStars, static function ($a, $b) use ($statusPriority) {
-    $pa = $statusPriority[$a['status'] ?? 'cho_duyet'] ?? 9;
-    $pb = $statusPriority[$b['status'] ?? 'cho_duyet'] ?? 9;
-    if ($pa !== $pb) {
-        return $pa <=> $pb;
-    }
-    // Đưa các gương mặt siêu sao mới cập nhật (ID cao hơn) lên hàng đầu
+// Đưa các gương mặt siêu sao mới cập nhật (ID cao hơn) lên hàng đầu
+usort($kolStars, static function ($a, $b) {
     return ((int)($b['id'] ?? 0)) <=> ((int)($a['id'] ?? 0));
 });
 
-$countWinner    = 0;
+$countWinner    = count($kolStars);
 $countInterview = 0;
 $countFeatured  = 0;
-foreach ($kolStars as $k) {
-    $st = $k['status'] ?? 'cho_duyet';
-    if ($st === 'trung_tuyen') $countWinner++;
-    elseif ($st === 'moi_phong_van') $countInterview++;
-    else $countFeatured++;
-}
 
 $requestedKolId = isset($_GET['kol_id']) ? (int)$_GET['kol_id'] : 0;
 ?>
@@ -47,7 +26,7 @@ $requestedKolId = isset($_GET['kol_id']) ? (int)$_GET['kol_id'] : 0;
          1. HERO SHOWCASE CAROUSEL SAO NHÍ (TRÌNH DIỄN - THẦN TIÊN - PHIM TRƯỜNG)
          ==================================================================== -->
     <?php
-    $kolSubSummary = $countWinner . ' Đại sứ chính thức • ' . $countInterview . ' Đang phỏng vấn • ' . $countFeatured . ' Gương mặt triển vọng';
+    $kolSubSummary = $countWinner . ' Đại sứ chính thức (đã xét duyệt & có đồng ý bảo hộ)';
     $kolStarsHeroSlides = [
         [
             'badges'    => [
@@ -126,9 +105,6 @@ $requestedKolId = isset($_GET['kol_id']) ? (int)$_GET['kol_id'] : 0;
                     </button>
                     <button type="button" class="btn fk-blog-filter-btn" data-filter="trung_tuyen" onclick="fkFilterKolStars('trung_tuyen', this)">
                         <i class="fa-solid fa-crown mr-1"></i>Đại sứ chính thức (<?= $countWinner ?>)
-                    </button>
-                    <button type="button" class="btn fk-blog-filter-btn" data-filter="moi_phong_van" onclick="fkFilterKolStars('moi_phong_van', this)">
-                        <i class="fa-solid fa-camera mr-1"></i>Mời phỏng vấn (<?= $countInterview ?>)
                     </button>
                     <button type="button" class="btn fk-blog-filter-btn" data-filter="be_gai" onclick="fkFilterKolStars('be_gai', this)">
                         <i class="fa-solid fa-venus mr-1"></i>Bé gái
@@ -291,7 +267,6 @@ $requestedKolId = isset($_GET['kol_id']) ? (int)$_GET['kol_id'] : 0;
                                     data-status="<?= htmlspecialchars($bInfo[0]) ?>"
                                     data-badge="<?= htmlspecialchars($bInfo[1]) ?>"
                                     data-talent="<?= htmlspecialchars($star['talent']) ?>"
-                                    data-guardian="<?= htmlspecialchars($star['guardian_name'] ?? 'Phụ huynh đồng hành') ?>"
                                     data-photos="<?= $photosJson ?>"
                                     onclick="fkOpenKolStarModal(this)">
                                 Xem hồ sơ <i class="fa-solid fa-expand ml-1"></i>
@@ -393,7 +368,7 @@ $requestedKolId = isset($_GET['kol_id']) ? (int)$_GET['kol_id'] : 0;
 
                         <div class="small text-muted-custom">
                             <i class="fa-solid fa-user-shield text-success mr-1"></i>
-                            Người giám hộ đồng hành: <strong class="text-slate" id="fk_kolModalGuardian">Phụ huynh</strong>
+                            Trạng thái bảo hộ: <strong class="text-slate" id="fk_kolModalGuardian">Đã có xác nhận đồng ý của Phụ huynh / Người giám hộ</strong>
                         </div>
                     </div>
                 </div>

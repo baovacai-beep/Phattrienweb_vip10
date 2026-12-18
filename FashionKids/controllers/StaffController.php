@@ -113,6 +113,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên vận hành và Quản trị viên mới được phép tiếp nhận và cập nhật tiến trình đơn hàng!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         require_once __DIR__ . '/OrderController.php';
         $orderCtrl = new OrderController();
@@ -149,8 +153,11 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên vận hành và Quản trị viên mới được phép đối soát giao dịch ngân hàng đơn hàng!'
         );
-
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $this->requireCsrf(true, is_array($data) ? $data : null);
         $orderId = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? $_GET['order_id'] ?? 0);
         if ($orderId <= 0) {
             $this->json(['status' => 'error', 'message' => 'Mã đơn hàng cần đối soát không hợp lệ!'], 400);
@@ -188,6 +195,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên vận hành và Quản trị viên mới được phép đồng bộ giao dịch chờ thanh toán!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         try {
             $syncRes  = $this->orderModel->reconcileAllPendingVietQrFromCasso(false);
@@ -336,6 +347,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên CSKH và Quản trị viên mới được phép đánh dấu tin nhắn đã đọc.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $sessionId = trim((string)($_POST['session_id'] ?? $_GET['session_id'] ?? 'sess_guest_123456'));
         if ($sessionId === '') {
@@ -371,6 +386,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên tư vấn và Quản trị viên mới được gửi phản hồi CSKH.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $sessionId = trim((string)($_POST['session_id'] ?? 'sess_guest_123456'));
         $message   = trim((string)($_POST['message'] ?? ''));
@@ -456,6 +475,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên vận hành và Quản trị viên mới được phép sơ tuyển hồ sơ KOL Nhí.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $id        = (int)($_POST['id'] ?? $_POST['ma_ho_so'] ?? 0);
         $newStatus = trim((string)($_POST['status'] ?? $_POST['trang_thai_moi'] ?? 'moi_phong_van'));
@@ -499,6 +522,10 @@ class StaffController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên và Quản trị viên mới được phép lưu bài viết Tạp chí.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $title = trim((string)($_POST['title'] ?? ''));
         if ($title === '') {
@@ -573,6 +600,7 @@ class StaffController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
         }
+        $this->requireCsrf(true);
 
         $data    = json_decode(file_get_contents('php://input'), true) ?: $_POST;
         $orderId = (int)($data['order_id'] ?? $data['ma_don_hang'] ?? 0);

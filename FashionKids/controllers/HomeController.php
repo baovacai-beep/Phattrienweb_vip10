@@ -72,6 +72,10 @@ class HomeController extends Controller {
             ['khach_hang', 'nhan_vien', 'quan_tri'],
             'Vui lòng đăng nhập tài khoản Thành viên để thả tim bài viết tạp chí!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $articleId = (int)($_POST['article_id'] ?? $_GET['article_id'] ?? 1);
         $res = $this->realtimeModel->toggleLikeArticle($articleId);
@@ -92,6 +96,10 @@ class HomeController extends Controller {
         if (ob_get_level() > 0) {
             ob_clean();
         }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         $articleId = (int)($_POST['article_id'] ?? $_GET['article_id'] ?? 1);
         $res = $this->realtimeModel->toggleBookmarkArticle($articleId);
         $this->json([
@@ -116,6 +124,10 @@ class HomeController extends Controller {
             ['khach_hang', 'nhan_vien', 'quan_tri'],
             'Khách vãng lai chỉ có quyền đọc Tạp chí. Vui lòng đăng nhập tài khoản để gửi bình luận!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $articleId  = (int)($_POST['article_id'] ?? 1);
         $parentId   = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
@@ -148,6 +160,10 @@ class HomeController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên và Quản trị viên mới được phép chỉnh sửa nội dung Tạp chí.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $title = trim($_POST['title'] ?? '');
         if ($title === '') {
@@ -181,6 +197,10 @@ class HomeController extends Controller {
         if (ob_get_level() > 0) {
             ob_clean();
         }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         $sessionId = trim($_POST['session_id'] ?? Rbac::chatSessionId());
         $sender    = trim($_POST['sender'] ?? 'khach_hang');
         $message   = trim($_POST['message'] ?? '');
@@ -253,6 +273,10 @@ class HomeController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên CSKH và Quản trị viên mới được phép đồng bộ trạng thái đã đọc.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         $sessionId = trim($_POST['session_id'] ?? $_GET['session_id'] ?? 'sess_guest_123456');
         $updated   = $this->realtimeModel->markChatSessionAsRead($sessionId);
         $this->json([
@@ -281,6 +305,10 @@ class HomeController extends Controller {
             ['quan_tri'],
             'Chỉ Quản trị viên mới có thẩm quyền xuất bản chính thức bài viết Tạp chí!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         $id = (int)($_POST['article_id'] ?? $_POST['id'] ?? 0);
         if ($id <= 0) {
             $this->json(['status' => 'error', 'message' => 'Mã bài viết không hợp lệ!'], 400);
@@ -307,6 +335,10 @@ class HomeController extends Controller {
             ['quan_tri'],
             'Chỉ Quản trị viên mới có thẩm quyền xóa bài viết khỏi hệ thống Tạp chí!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
         $id = (int)($_POST['article_id'] ?? $_POST['id'] ?? 0);
         if ($id <= 0) {
             $this->json(['status' => 'error', 'message' => 'Mã bài viết cần xóa không hợp lệ!'], 400);
@@ -333,6 +365,10 @@ class HomeController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên và Quản trị viên mới được xét duyệt hồ sơ.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $id        = (int)($_POST['id'] ?? $_GET['id'] ?? 1);
         $newStatus = trim($_POST['status'] ?? $_GET['status'] ?? 'moi_phong_van');
@@ -368,6 +404,10 @@ class HomeController extends Controller {
             ['khach_hang', 'nhan_vien', 'quan_tri'],
             'Vui lòng đăng nhập tài khoản thành viên để nộp hồ sơ ứng tuyển KOL Nhí.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+        }
+        $this->requireCsrf(true);
 
         $tsCheck = TurnstileService::verifyToken($_POST['cf-turnstile-response'] ?? $_POST['turnstile_token'] ?? null);
         if (empty($tsCheck['success'])) {
@@ -377,9 +417,11 @@ class HomeController extends Controller {
 
         try {
             $res = $this->realtimeModel->submitKolApplication($_POST);
+            $safeApp = $res;
+            unset($safeApp['phone'], $safeApp['birth_date'], $safeApp['guardian_name'], $safeApp['email'], $safeApp['user_id']);
             $this->json([
                 'status'      => 'success',
-                'application' => $res,
+                'application' => $safeApp,
                 'message'     => 'Đã tiếp nhận hồ sơ ứng tuyển của ' . $res['baby_name'] . ' (Mã hồ sơ: #' . $res['code'] . ') thành công!'
             ]);
         } catch (Throwable $e) {

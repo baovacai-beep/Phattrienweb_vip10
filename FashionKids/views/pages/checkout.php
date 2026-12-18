@@ -297,6 +297,7 @@ unset($_SESSION['checkout_flash_error']);
 
                 <div class="card-body p-4 pt-2">
                     <form id="lnkt_formCheckoutOrder" method="post" action="/FashionKids/index.php?c=order&amp;a=processCheckout">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::token()) ?>">
                         <div class="form-row">
                             <div class="form-group col-12 col-md-6">
                                 <label class="small font-weight-bold text-slate" for="lnkt_receiverName">

@@ -1032,6 +1032,21 @@ class OrderModel extends Model {
                 error_log("Fallback SQL cập nhật trạng thái đơn (Hosting không cho EXECUTE SP): " . $e->getMessage());
                 $this->executeUpdateOrderStatusFallback($maDonHang, $maNhanVien, $normalizedNew);
             }
+
+            if ($normalizedNew === 'hoan_tat') {
+                $payUpd = $this->db->prepare("
+                    UPDATE `lnkt_don_hang`
+                    SET `trang_thai_thanh_toan` = 'da_thanh_toan',
+                        `so_tien_da_nhan`       = COALESCE(`so_tien_da_nhan`, `tong_tien_thanh_toan`),
+                        `thoi_gian_thanh_toan`  = COALESCE(`thoi_gian_thanh_toan`, NOW()),
+                        `ngay_cap_nhat`         = NOW()
+                    WHERE `ma_don_hang` = :id
+                ");
+                $payUpd->execute([':id' => $maDonHang]);
+            } else {
+                $tsUpd = $this->db->prepare("UPDATE `lnkt_don_hang` SET `ngay_cap_nhat` = NOW() WHERE `ma_don_hang` = :id");
+                $tsUpd->execute([':id' => $maDonHang]);
+            }
         }
     }
 

@@ -138,6 +138,10 @@ class AdminController extends Controller {
             ['nhan_vien', 'quan_tri'],
             'Chỉ Nhân viên kho và Quản trị viên mới được phép nhập kho.'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST).'], 405);
+        }
+        $this->requireCsrf(true);
 
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
         $qtyChange = filter_input(INPUT_POST, 'qty_change', FILTER_VALIDATE_INT);
@@ -231,6 +235,7 @@ class AdminController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST).'], 405);
         }
+        $this->requireCsrf(true);
 
         try {
             $saved = $this->sizeChartModel->luuCauHinhSizeChart($_POST);
@@ -261,6 +266,7 @@ class AdminController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ.'], 405);
         }
+        $this->requireCsrf(true);
 
         $userId = (int)($_POST['user_id'] ?? 0);
         $status = isset($_POST['status']) ? (int)$_POST['status'] : -1;
@@ -297,6 +303,7 @@ class AdminController extends Controller {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ.'], 405);
         }
+        $this->requireCsrf(true);
 
         $tiersInput = $_POST['tiers'] ?? [];
         if (!is_array($tiersInput) || empty($tiersInput)) {
@@ -324,6 +331,10 @@ class AdminController extends Controller {
             ['quan_tri'],
             'Quyết định Trúng tuyển hoặc Từ chối hồ sơ KOL Nhí là thẩm quyền tối cao của Quản trị viên!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST).'], 405);
+        }
+        $this->requireCsrf(true);
 
         $id        = (int)($_POST['id'] ?? $_POST['ma_ho_so'] ?? 0);
         $newStatus = trim((string)($_POST['status'] ?? $_POST['trang_thai_moi'] ?? 'trung_tuyen'));
@@ -365,6 +376,10 @@ class AdminController extends Controller {
             ['quan_tri'],
             'Chỉ Quản trị viên mới có thẩm quyền xuất bản chính thức bài viết Tạp chí!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST).'], 405);
+        }
+        $this->requireCsrf(true);
 
         $articleId = (int)($_POST['article_id'] ?? $_POST['id'] ?? 0);
         if ($articleId <= 0) {
@@ -394,6 +409,10 @@ class AdminController extends Controller {
             ['quan_tri'],
             'Chỉ Quản trị viên mới có thẩm quyền xóa bài viết khỏi hệ thống Tạp chí!'
         );
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(['status' => 'error', 'message' => 'Phương thức không hợp lệ (Chỉ chấp nhận POST).'], 405);
+        }
+        $this->requireCsrf(true);
 
         $articleId = (int)($_POST['article_id'] ?? $_POST['id'] ?? 0);
         if ($articleId <= 0) {

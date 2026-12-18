@@ -7,6 +7,9 @@
  *  3. Môi trường Mạng LAN nội bộ (Shared Database LAN - Máy của Bảo Ngọc, Khánh Trình, Trần Gia Bảo)
  */
 
+require_once __DIR__ . '/../core/Env.php';
+Env::load(__DIR__ . '/../.env');
+
 $httpHost   = $_SERVER['HTTP_HOST'] ?? '';
 $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
 
@@ -26,26 +29,26 @@ $isLocalhost = in_array($remoteAddr, ['127.0.0.1', '::1', '::ffff:127.0.0.1'], t
     || strpos($httpHost, '127.0.0.1') === 0;
 
 if ($isHosting) {
-    // 1. Môi trường Production (InfinityFree Hosting - qrrhmzrn.infinityfree.com)
-    if (!defined('DB_HOST')) define('DB_HOST', getenv('DB_HOST') ?: 'sql301.infinityfree.com');
-    if (!defined('DB_NAME')) define('DB_NAME', getenv('DB_NAME') ?: 'if0_43426037_fashionkids');
-    if (!defined('DB_USER')) define('DB_USER', getenv('DB_USER') ?: 'if0_43426037');
-    if (!defined('DB_PASS')) define('DB_PASS', getenv('DB_PASS') ?: 'YMIDguvMTUj7ir');
+    // 1. Môi trường Production (đọc toàn bộ thông số từ .env / biến môi trường)
+    if (!defined('DB_HOST')) define('DB_HOST', Env::get('DB_HOST', ''));
+    if (!defined('DB_NAME')) define('DB_NAME', Env::get('DB_NAME', ''));
+    if (!defined('DB_USER')) define('DB_USER', Env::get('DB_USER', ''));
+    if (!defined('DB_PASS')) define('DB_PASS', Env::get('DB_PASS', ''));
 } elseif ($isLocalhost) {
-    // 2. Môi trường Máy chủ XAMPP cục bộ (Máy của Hồ Gia Bảo)
-    if (!defined('DB_HOST')) define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
-    if (!defined('DB_NAME')) define('DB_NAME', getenv('DB_NAME') ?: 'db_fashionkids');
-    if (!defined('DB_USER')) define('DB_USER', getenv('DB_USER') ?: 'root');
-    if (!defined('DB_PASS')) define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
+    // 2. Môi trường Máy chủ XAMPP cục bộ (Localhost)
+    if (!defined('DB_HOST')) define('DB_HOST', Env::get('DB_HOST', 'localhost'));
+    if (!defined('DB_NAME')) define('DB_NAME', Env::get('DB_NAME', 'db_fashionkids'));
+    if (!defined('DB_USER')) define('DB_USER', Env::get('DB_USER', 'root'));
+    if (!defined('DB_PASS')) define('DB_PASS', Env::get('DB_PASS', ''));
 } else {
-    // 3. Mạng LAN nội bộ (Máy của Bảo Ngọc, Khánh Trình, Trần Gia Bảo kết nối tới máy chủ Hồ Gia Bảo)
-    if (!defined('DB_HOST')) define('DB_HOST', getenv('DB_HOST') ?: '192.168.1.15'); // IP LAN máy chủ của Hồ Gia Bảo (hỗ trợ cả 192.168.1.17)
-    if (!defined('DB_NAME')) define('DB_NAME', getenv('DB_NAME') ?: 'db_fashionkids');
-    if (!defined('DB_USER')) define('DB_USER', getenv('DB_USER') ?: 'team_fashionkids');
-    if (!defined('DB_PASS')) define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '123456');
+    // 3. Mạng LAN nội bộ (đọc mật khẩu kết nối từ .env)
+    if (!defined('DB_HOST')) define('DB_HOST', Env::get('DB_HOST', '192.168.1.15'));
+    if (!defined('DB_NAME')) define('DB_NAME', Env::get('DB_NAME', 'db_fashionkids'));
+    if (!defined('DB_USER')) define('DB_USER', Env::get('DB_USER', 'team_fashionkids'));
+    if (!defined('DB_PASS')) define('DB_PASS', Env::get('DB_PASS', ''));
 }
 
-if (!defined('DB_PORT'))    define('DB_PORT', getenv('DB_PORT') ?: '3306');
+if (!defined('DB_PORT'))    define('DB_PORT', Env::get('DB_PORT', '3306'));
 if (!defined('DB_CHARSET')) define('DB_CHARSET', 'utf8mb4');
 
 return [

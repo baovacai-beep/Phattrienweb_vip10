@@ -87,6 +87,19 @@ $jsFiles = [
 ];
 ?>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+if (window.jQuery) {
+    jQuery.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+        var method = (options.type || originalOptions.type || 'GET').toUpperCase();
+        if (method !== 'GET' && method !== 'HEAD') {
+            var token = jQuery('meta[name="csrf-token"]').attr('content') || '';
+            if (token && (!options.url || options.url.indexOf('http') !== 0 || options.url.indexOf(window.location.origin) === 0)) {
+                jqXHR.setRequestHeader('X-CSRF-Token', token);
+            }
+        }
+    });
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.min.js"></script>
 <?php foreach ($jsFiles as $_jsFile):
